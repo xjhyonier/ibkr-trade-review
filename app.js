@@ -350,7 +350,7 @@ window.addEventListener('mouseup',e=>{
   // 未发生拖拽的单击：命中买卖标记则触发双向配对连线
   if(!dragged&&downX!==null&&e.target===cv){
     const r=cv.getBoundingClientRect(),hit=hitTest(e.clientX-r.left,e.clientY-r.top);
-    if(hit&&hit.trade){startPair(hit.trade);}
+    if(hit&&hit.trade){startPair(hit.trade,true);}
     else{renderChart();}
   }
   dragX=null;downX=null;
@@ -359,18 +359,20 @@ cv.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.15:0.87);},
 
 function stopPulse(){pair=null;if(pulseRAF){cancelAnimationFrame(pulseRAF);pulseRAF=null;}}
 // 点击任一买卖标记/明细：平仓→找对应开仓，开仓→找对应平仓；视野同步覆盖两端
-function startPair(t){
+function startPair(t,fitView){
   if(t.idx==null)return;
   const lots=(t.isopen?(t.exitLots||[]):(t.entryLots||[]));
   const nodes=lots.map(n=>({idx:n.idx,side:n.side,grp:n.grp,date:n.date,time:n.time,px:n.px,qty:n.qty}));
   pair={src:t,idx:t.idx,side:t.side,grp:t.grp,nodes,start:Date.now()};
-  // 视野自动覆盖被点击点与同日配对点，保证两端都在画面内
-  const vis=[t.idx].concat(nodes.filter(n=>n.idx!=null&&n.date===t.date).map(n=>n.idx));
-  if(vis.length>1){
-    const mn=Math.min(...vis),mx=Math.max(...vis),pad=8;
-    let lo=Math.max(0,mn-pad),hi=Math.min(390,mx+pad);
-    const minSpan=40;if(hi-lo<minSpan){const c=(lo+hi)/2;lo=Math.max(0,c-minSpan/2);hi=Math.min(390,lo+minSpan);}
-    view={lo,hi};
+  // 仅图上点击标记时自动覆盖两端；点击明细点位保持当前缩放不变
+  if(fitView){
+    const vis=[t.idx].concat(nodes.filter(n=>n.idx!=null&&n.date===t.date).map(n=>n.idx));
+    if(vis.length>1){
+      const mn=Math.min(...vis),mx=Math.max(...vis),pad=8;
+      let lo=Math.max(0,mn-pad),hi=Math.min(390,mx+pad);
+      const minSpan=40;if(hi-lo<minSpan){const c=(lo+hi)/2;lo=Math.max(0,c-minSpan/2);hi=Math.min(390,lo+minSpan);}
+      view={lo,hi};
+    }
   }
   if(pulseRAF)cancelAnimationFrame(pulseRAF);
   renderChart();
@@ -392,7 +394,7 @@ function renderTradeTable(){
     if(t.idx!=null){tr.style.cursor='pointer';tr.onclick=()=>{
       document.querySelectorAll('#tradeTbl tbody tr.sel').forEach(x=>x.classList.remove('sel'));
       tr.classList.add('sel');
-      startPair(t);
+      startPair(t,false);
       document.getElementById('cv').scrollIntoView({behavior:'smooth',block:'center'});
     };}
     tr.innerHTML='<td class="l">'+t.time.slice(0,8)+'</td><td class="l">'+t.symbol+'</td>'+
