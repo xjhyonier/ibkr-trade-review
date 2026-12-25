@@ -36,6 +36,8 @@ button.sm:hover{border-color:var(--accent)}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 .tri{display:inline-block;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent}
 .tri.up{border-bottom:8px solid var(--buy)}.tri.dn{border-top:8px solid var(--sell)}
+.dia{display:inline-block;width:8px;height:8px;transform:rotate(45deg);background:var(--buy);border:1px solid #fff;box-shadow:0 0 0 1px var(--buy)}
+.legend .muted{opacity:.8}
 .hollow{opacity:.55}
 .chartbox{position:relative;padding:6px 8px 0}
 canvas{display:block;width:100%;cursor:crosshair}
