@@ -287,7 +287,7 @@ function renderChart(){
   const opens=allTrades.filter(t=>t.isopen).length;
   const rl=allTrades.reduce((a,t)=>a+t.realized,0),cm=allTrades.reduce((a,t)=>a+t.comm,0);
   const gspy=allTrades.filter(t=>t.grp==='SPY').length, gspx=allTrades.filter(t=>t.grp==='SPX').length;
-  document.getElementById('dayNote').innerHTML='<b>当日概况：</b>成交 '+allTrades.length+' 笔（SPY '+gspy+' / SPX '+gspx+'；买 '+buy+' / 卖 '+sell+'，开仓 '+opens+' / 平仓 '+(allTrades.length-opens)+'），已实现 <b class="'+(rl>=0?'red':'green')+'">'+money(rl)+'</b>，佣金 $'+fmt(cm)+'。价格轴：'+(g==='SPX'?'^GSPC 标普500指数(约7000点，与SPXW/XSP行权价一致)':g==='SPY'?'SPY ETF(约700美元)':'主图SPY，切到SPX看指数点位')+'。▲/▼=SPY 标在K线内侧、◆/◇=SPX 指数(含SPXW/XSP)标在外侧；实心=开仓、空心=平仓；同分钟同向多笔合并并标 ×N。<b>点击图上买卖标记或右侧明细行</b>，自动显示对应卖出/买入节点并用虚线连接（视野同步覆盖两端）。';
+  document.getElementById('dayNote').innerHTML='<b>当日概况：</b>成交 '+allTrades.length+' 笔（SPY '+gspy+' / SPX '+gspx+'；买 '+buy+' / 卖 '+sell+'，开仓 '+opens+' / 平仓 '+(allTrades.length-opens)+'），已实现 <b class="'+(rl>=0?'red':'green')+'">'+money(rl)+'</b>，佣金 $'+fmt(cm)+'。价格轴：'+(g==='SPX'?'^GSPC 标普500指数(约7000点，与SPXW/XSP行权价一致)':g==='SPY'?'SPY ETF(约700美元)':'主图SPY，切到SPX看指数点位')+'。▲/▼=SPY 标在K线内侧、◆/◇=SPX 指数(含SPXW/XSP)标在外侧；实心=开仓、空心=平仓；同分钟同向多笔合并并标 ×N。<b>点击图上买卖标记或右侧明细行</b>，自动显示对应卖出/买入节点并用虚线连接（不改变当前缩放）。';
 }
 
 function hitTest(mx,my){
@@ -350,7 +350,7 @@ window.addEventListener('mouseup',e=>{
   // 未发生拖拽的单击：命中买卖标记则触发双向配对连线
   if(!dragged&&downX!==null&&e.target===cv){
     const r=cv.getBoundingClientRect(),hit=hitTest(e.clientX-r.left,e.clientY-r.top);
-    if(hit&&hit.trade){startPair(hit.trade,true);}
+    if(hit&&hit.trade){startPair(hit.trade);}
     else{renderChart();}
   }
   dragX=null;downX=null;
@@ -358,22 +358,13 @@ window.addEventListener('mouseup',e=>{
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.15:0.87);},{passive:false});
 
 function stopPulse(){pair=null;if(pulseRAF){cancelAnimationFrame(pulseRAF);pulseRAF=null;}}
-// 点击任一买卖标记/明细：平仓→找对应开仓，开仓→找对应平仓；视野同步覆盖两端
-function startPair(t,fitView){
+// 点击任一买卖标记/明细：平仓→找对应开仓，开仓→找对应平仓；保持当前缩放不变
+function startPair(t){
   if(t.idx==null)return;
   const lots=(t.isopen?(t.exitLots||[]):(t.entryLots||[]));
   const nodes=lots.map(n=>({idx:n.idx,side:n.side,grp:n.grp,date:n.date,time:n.time,px:n.px,qty:n.qty}));
   pair={src:t,idx:t.idx,side:t.side,grp:t.grp,nodes,start:Date.now()};
-  // 仅图上点击标记时自动覆盖两端；点击明细点位保持当前缩放不变
-  if(fitView){
-    const vis=[t.idx].concat(nodes.filter(n=>n.idx!=null&&n.date===t.date).map(n=>n.idx));
-    if(vis.length>1){
-      const mn=Math.min(...vis),mx=Math.max(...vis),pad=8;
-      let lo=Math.max(0,mn-pad),hi=Math.min(390,mx+pad);
-      const minSpan=40;if(hi-lo<minSpan){const c=(lo+hi)/2;lo=Math.max(0,c-minSpan/2);hi=Math.min(390,lo+minSpan);}
-      view={lo,hi};
-    }
-  }
+  // 点击买卖标记/明细点位均保持当前缩放与视野不变，仅显示配对虚线与脉冲
   if(pulseRAF)cancelAnimationFrame(pulseRAF);
   renderChart();
   const step=()=>{
@@ -394,7 +385,7 @@ function renderTradeTable(){
     if(t.idx!=null){tr.style.cursor='pointer';tr.onclick=()=>{
       document.querySelectorAll('#tradeTbl tbody tr.sel').forEach(x=>x.classList.remove('sel'));
       tr.classList.add('sel');
-      startPair(t,false);
+      startPair(t);
       document.getElementById('cv').scrollIntoView({behavior:'smooth',block:'center'});
     };}
     tr.innerHTML='<td class="l">'+t.time.slice(0,8)+'</td><td class="l">'+t.symbol+'</td>'+
