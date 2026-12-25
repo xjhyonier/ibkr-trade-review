@@ -50,6 +50,8 @@ table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:ta
 th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
 th{background:#fafbfc;color:var(--muted);font-weight:600;position:sticky;top:0}
 td.l,th.l{text-align:left}
+#tradeTbl tbody tr:hover{background:#f5f8ff}
+#tradeTbl tbody tr.sel{background:#e8efff;box-shadow:inset 3px 0 0 #2563eb}
 .scroll{max-height:440px;overflow:auto}
 .note{padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.75;background:#fafbfc;border-top:1px solid var(--line)}
 .note b{color:var(--ink)}
