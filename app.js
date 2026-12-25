@@ -175,7 +175,7 @@ function hitTest(mx,my){
 }
 cv.addEventListener('mousemove',e=>{
   const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,m=chartMeta;if(!m||!m.bars)return;
-  if(dragX!==null){const dx=(mx-dragX)/m.cw*(m.hi-m.lo);view.lo=Math.max(0,Math.min(390-(m.hi-m.lo),view.lo-dx));view.hi=view.lo+(m.hi-m.lo);dragX=mx;renderChart();return;}
+  if(dragX!==null){const span=view.hi-view.lo;const dx=(mx-dragX)/m.cw*span;view.lo=Math.max(0,Math.min(390-span,view.lo-dx));view.hi=view.lo+span;dragX=mx;renderChart();return;}
   const hit=hitTest(mx,my);
   if(!hit){hoverIdx=-1;tip.style.display='none';renderChart();return;}
   hoverIdx=hit.idx;
