@@ -72,22 +72,28 @@ const tradesByGroup={};
   (tradesByGroup[t.grp][t.date]=tradesByGroup[t.grp][t.date]||[]).push(t);
 });
 
-// FIFO 配对：为每笔平仓成交挂上对应的开仓（买入/卖出开仓）明细
+// FIFO 双向配对：平仓挂对应开仓(entryLots)，开仓也挂对应平仓(exitLots)
 // 用全量成交（含盘前/盘后未对齐的 uncovered）按合约分组、时间升序配对
-(function buildEntryLots(){
+(function buildPairs(){
   const all=(D.trades||[]).concat(D.uncovered||[]);
+  all.forEach(t=>{t.grp=groupOf(t);});
   const bySym={};
   all.forEach(t=>{(bySym[t.symbol]=bySym[t.symbol]||[]).push(t);});
   Object.keys(bySym).forEach(sym=>{
     const list=bySym[sym].slice().sort((a,b)=>(a.date+' '+a.time).localeCompare(b.date+' '+b.time));
     const q=[]; // 开仓队列 {t,rem}
     list.forEach(t=>{
-      if(t.isopen){q.push({t,rem:Math.abs(t.qty)});}
-      else{
+      if(t.isopen){
+        t.exitLots=[];
+        q.push({t,rem:Math.abs(t.qty)});
+      }else{
         let need=Math.abs(t.qty),lots=[];
         while(need>0&&q.length){
           const h=q[0],take=Math.min(need,h.rem);
-          lots.push({date:h.t.date,time:h.t.time,px:h.t.trade_px,qty:take,side:h.t.side,idx:h.t.idx});
+          const en={t:h.t,date:h.t.date,time:h.t.time,px:h.t.trade_px,qty:take,side:h.t.side,idx:h.t.idx,grp:h.t.grp};
+          const ex={t,date:t.date,time:t.time,px:t.trade_px,qty:take,side:t.side,idx:t.idx,grp:t.grp,realized:t.realized};
+          lots.push(en);        // 平仓 -> 对应开仓
+          h.t.exitLots.push(ex);// 开仓 -> 对应平仓
           h.rem-=take;need-=take;
           if(h.rem<=0)q.shift();
         }
@@ -109,7 +115,7 @@ function dayTrades(d){ // 当前标的当日成交
 
 let curDay = DAYS.filter(d=>D.bars.SPY&&D.bars.SPY[d]).slice(-1)[0] || DAYS[0];
 let view={lo:0,hi:390}, hoverIdx=-1, dragX=null, chartMeta={};
-let pulse=null, pulseRAF=null; // 点击明细后的定位高亮动效
+let pair=null, pulseRAF=null; // 点击买卖标记/明细后的配对连线（常驻，直到切日期/标的/缩放/拖拽/点空白）
 
 function renderDayTabs(){
   const p=curProxy();
@@ -219,43 +225,61 @@ function renderChart(){
     ctx.restore();
     marks.push({x,y:py,t});
   });
-  // 点击明细后的定位动效：高亮该分钟竖带 + 在对应买卖标记处扩散脉冲圈
-  if(pulse && pulse.idx>=lo && pulse.idx<hi){
-    const el=Date.now()-pulse.start, DUR=1800;
-    if(el<DUR){
-      const k=el/DUR, px=X(pulse.idx), bar=bars[pulse.idx], buy=pulse.side==='BUY';
-      ctx.save();
-      const bandA=Math.max(0,1-k/0.65);
-      ctx.fillStyle='rgba(37,99,235,'+(0.18*bandA).toFixed(3)+')';
-      ctx.fillRect(px-bw/2-4,padT,bw+8,ch);
-      const pm=marks.find(m=>m.t.idx===pulse.idx&&m.t.side===pulse.side&&m.t.grp===pulse.grp);
-      const py=pm?pm.y:(buy?Y(bar[2])+12:Y(bar[1])-12);
-      for(let j=0;j<2;j++){
+  // 点击买卖标记/明细后的配对连线：常驻虚线连接两笔交易 + 两端脉冲圈与标签
+  if(pair){
+    const el=Date.now()-pair.start, DUR=1800, k=Math.min(1,el/DUR);
+    const src=pair.src;
+    // 源节点（被点击的买卖点）坐标
+    const sp=pair.idx>=lo&&pair.idx<hi ? X(pair.idx) : null;
+    const sbar=sp!=null?bars[pair.idx]:null;
+    const sm=sp!=null?marks.find(m=>m.t.idx===pair.idx&&m.t.side===pair.side&&m.t.grp===pair.grp):null;
+    const sbuy=pair.side==='BUY';
+    const sy=sm?sm.y:(sbar?(sbuy?Y(sbar[2])+12:Y(sbar[1])-12):null);
+    ctx.save();
+    // 源节点竖带高亮（常驻淡蓝）
+    if(sp!=null){
+      ctx.fillStyle='rgba(37,99,235,0.10)';
+      ctx.fillRect(sp-bw/2-4,padT,bw+8,ch);
+      // 源节点脉冲圈（1.8s 内扩散）
+      if(el<DUR)for(let j=0;j<2;j++){
         const q=k*1.5-j*0.35;
         if(q<0||q>1)continue;
-        ctx.globalAlpha=(1-q)*0.9;ctx.strokeStyle=buy?UP:DOWN;ctx.lineWidth=2.5;
-        ctx.beginPath();ctx.arc(px,py,8+q*26,0,Math.PI*2);ctx.stroke();
+        ctx.globalAlpha=(1-q)*0.9;ctx.strokeStyle=sbuy?UP:DOWN;ctx.lineWidth=2.5;
+        ctx.beginPath();ctx.arc(sp,sy,8+q*26,0,Math.PI*2);ctx.stroke();
       }
-      // 若为平仓，同时标出对应买入点并画连线，直观呈现「买入→卖出」配对
-      (pulse.entryIdxs||[]).forEach(ei=>{
-        if(ei.idx<lo||ei.idx>=hi)return;
-        const ex=X(ei.idx),ebar=bars[ei.idx],ebuy=ei.side==='BUY';
-        const em=marks.find(m=>m.t.idx===ei.idx&&m.t.side===ei.side);
-        const ey=em?em.y:(ebuy?Y(ebar[2])+12:Y(ebar[1])-12);
-        const ec=ebuy?UP:DOWN;
-        ctx.globalAlpha=Math.max(0,1-k);ctx.strokeStyle=ec;ctx.lineWidth=1.4;ctx.setLineDash([4,3]);
-        ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(px,py);ctx.stroke();ctx.setLineDash([]);
-        for(let j=0;j<2;j++){
-          const q=k*1.5-j*0.35;
-          if(q<0||q>1)continue;
-          ctx.globalAlpha=(1-q)*0.85;ctx.strokeStyle=ec;ctx.lineWidth=2;
-          ctx.beginPath();ctx.arc(ex,ey,6+q*18,0,Math.PI*2);ctx.stroke();
-        }
-        ctx.globalAlpha=Math.max(0,1-k);ctx.fillStyle=ec;ctx.font='bold 10px sans-serif';
-        ctx.textAlign='center';ctx.fillText(ebuy?'买':'卖',ex,ey+(ebuy?-10:16));
-      });
-      ctx.restore();
+      // 源节点常驻描边圈
+      ctx.globalAlpha=1;ctx.strokeStyle=BLUE;ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(sp,sy,9,0,Math.PI*2);ctx.stroke();
     }
+    // 配对节点（同日、有 idx 的才画连线）
+    (pair.nodes||[]).forEach(n=>{
+      if(n.idx==null||n.date!==curDay||n.idx<lo||n.idx>=hi)return;
+      const ex=X(n.idx),ebar=bars[n.idx],ebuy=n.side==='BUY';
+      const em=marks.find(m=>m.t.idx===n.idx&&m.t.side===n.side&&m.t.grp===n.grp);
+      const ey=em?em.y:(ebuy?Y(ebar[2])+12:Y(ebar[1])-12);
+      const ec=ebuy?UP:DOWN;
+      // 虚线连接源节点 ↔ 配对节点
+      if(sp!=null){
+        ctx.globalAlpha=0.9;ctx.strokeStyle=BLUE;ctx.lineWidth=1.8;ctx.setLineDash([6,4]);
+        ctx.beginPath();ctx.moveTo(sp,sy);ctx.lineTo(ex,ey);ctx.stroke();ctx.setLineDash([]);
+      }
+      // 配对节点常驻圈 + 脉冲
+      ctx.globalAlpha=1;ctx.strokeStyle=BLUE;ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(ex,ey,9,0,Math.PI*2);ctx.stroke();
+      if(el<DUR)for(let j=0;j<2;j++){
+        const q=k*1.5-j*0.35;
+        if(q<0||q>1)continue;
+        ctx.globalAlpha=(1-q)*0.85;ctx.strokeStyle=ec;ctx.lineWidth=2;
+        ctx.beginPath();ctx.arc(ex,ey,6+q*18,0,Math.PI*2);ctx.stroke();
+      }
+      // 标签：买/卖 + 时间
+      ctx.globalAlpha=1;ctx.fillStyle=ec;ctx.font='bold 10px sans-serif';ctx.textAlign='center';
+      ctx.lineWidth=2.5;ctx.strokeStyle='#fff';
+      const label=(ebuy?'买':'卖')+' '+n.time.slice(0,5);
+      const ly=ey+(ebuy?-13:18);
+      ctx.strokeText(label,ex,ly);ctx.fillText(label,ex,ly);
+    });
+    ctx.restore();
   }
   chartMeta={X,Y,lo,hi,bars,trades,marks,W,H,padL,padR,padT,ch,bw,cw};
   document.getElementById('chartTitle').textContent=curDay+' · '+(g==='ALL'?'全部标的(主图SPY)':g==='SPX'?'SPX 指数期权(^GSPC 1分K，含SPXW/XSP)':g==='SPY'?'SPY ETF 期权':g)+' 1分K线 + 买卖点';
@@ -263,7 +287,7 @@ function renderChart(){
   const opens=allTrades.filter(t=>t.isopen).length;
   const rl=allTrades.reduce((a,t)=>a+t.realized,0),cm=allTrades.reduce((a,t)=>a+t.comm,0);
   const gspy=allTrades.filter(t=>t.grp==='SPY').length, gspx=allTrades.filter(t=>t.grp==='SPX').length;
-  document.getElementById('dayNote').innerHTML='<b>当日概况：</b>成交 '+allTrades.length+' 笔（SPY '+gspy+' / SPX '+gspx+'；买 '+buy+' / 卖 '+sell+'，开仓 '+opens+' / 平仓 '+(allTrades.length-opens)+'），已实现 <b class="'+(rl>=0?'red':'green')+'">'+money(rl)+'</b>，佣金 $'+fmt(cm)+'。价格轴：'+(g==='SPX'?'^GSPC 标普500指数(约7000点，与SPXW/XSP行权价一致)':g==='SPY'?'SPY ETF(约700美元)':'主图SPY，切到SPX看指数点位')+'。▲/▼=SPY 标在K线内侧、◆/◇=SPX 指数(含SPXW/XSP)标在外侧；实心=开仓、空心=平仓；同分钟同向多笔合并并标 ×N，悬浮可看明细。';
+  document.getElementById('dayNote').innerHTML='<b>当日概况：</b>成交 '+allTrades.length+' 笔（SPY '+gspy+' / SPX '+gspx+'；买 '+buy+' / 卖 '+sell+'，开仓 '+opens+' / 平仓 '+(allTrades.length-opens)+'），已实现 <b class="'+(rl>=0?'red':'green')+'">'+money(rl)+'</b>，佣金 $'+fmt(cm)+'。价格轴：'+(g==='SPX'?'^GSPC 标普500指数(约7000点，与SPXW/XSP行权价一致)':g==='SPY'?'SPY ETF(约700美元)':'主图SPY，切到SPX看指数点位')+'。▲/▼=SPY 标在K线内侧、◆/◇=SPX 指数(含SPXW/XSP)标在外侧；实心=开仓、空心=平仓；同分钟同向多笔合并并标 ×N。<b>点击图上买卖标记或右侧明细行</b>，自动显示对应卖出/买入节点并用虚线连接（视野同步覆盖两端）。';
 }
 
 function hitTest(mx,my){
@@ -276,7 +300,7 @@ function hitTest(mx,my){
 }
 cv.addEventListener('mousemove',e=>{
   const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,m=chartMeta;if(!m||!m.bars)return;
-  if(dragX!==null){const span=view.hi-view.lo;const dx=(mx-dragX)/m.cw*span;view.lo=Math.max(0,Math.min(390-span,view.lo-dx));view.hi=view.lo+span;dragX=mx;renderChart();return;}
+  if(dragX!==null){if(Math.abs(mx-dragX)>2)dragged=true;const span=view.hi-view.lo;const dx=(mx-dragX)/m.cw*span;view.lo=Math.max(0,Math.min(390-span,view.lo-dx));view.hi=view.lo+span;dragX=mx;renderChart();return;}
   const hit=hitTest(mx,my);
   if(!hit){hoverIdx=-1;tip.style.display='none';renderChart();return;}
   hoverIdx=hit.idx;
@@ -300,6 +324,18 @@ cv.addEventListener('mousemove',e=>{
       }else{
         html+='<div class="r e" style="color:#9ca3af">↳ 对应买入：期初持仓 / 盘前夜盘（无匹配开仓）</div>';
       }
+    }else{
+      const lots=t.exitLots||[];
+      if(lots.length){
+        lots.forEach((e,i)=>{
+          const diff=(e.side==='SELL'?1:-1)*(e.px-t.trade_px), pl=diff*e.qty*100;
+          html+='<div class="r e" style="color:#cbd5e1">'+(i===0?'↳ 对应卖出 ':'　　　　　')+
+            e.time.slice(0,8)+(e.date!==t.date?'('+e.date.slice(5)+')':'')+' @ '+fmt(e.px)+' ×'+e.qty+
+            (e.realized?' <b class="'+(e.realized>0?'b':'s')+'">已实现 '+sign(e.realized)+'</b>':'')+'</div>';
+        });
+      }else{
+        html+='<div class="r e" style="color:#9ca3af">↳ 对应卖出：期末持仓 / 未平仓</div>';
+      }
     }
   });
   tip.innerHTML=html;tip.style.display='block';
@@ -307,20 +343,40 @@ cv.addEventListener('mousemove',e=>{
   tip.style.left=Math.min(mx+14,m.W-350)+'px';tip.style.top=Math.max(4,Math.min(my+14,m.H-th-6))+'px';
   renderChart();
 });
+let downX=null, dragged=false;
 cv.addEventListener('mouseleave',()=>{dragX=null;hoverIdx=-1;tip.style.display='none';renderChart();});
-cv.addEventListener('mousedown',e=>{stopPulse();const r=cv.getBoundingClientRect();dragX=e.clientX-r.left;});
-window.addEventListener('mouseup',()=>{dragX=null;});
+cv.addEventListener('mousedown',e=>{stopPulse();const r=cv.getBoundingClientRect();dragX=e.clientX-r.left;downX=e.clientX;dragged=false;});
+window.addEventListener('mouseup',e=>{
+  // 未发生拖拽的单击：命中买卖标记则触发双向配对连线
+  if(!dragged&&downX!==null&&e.target===cv){
+    const r=cv.getBoundingClientRect(),hit=hitTest(e.clientX-r.left,e.clientY-r.top);
+    if(hit&&hit.trade){startPair(hit.trade);}
+    else{renderChart();}
+  }
+  dragX=null;downX=null;
+});
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.15:0.87);},{passive:false});
 
-function stopPulse(){pulse=null;if(pulseRAF){cancelAnimationFrame(pulseRAF);pulseRAF=null;}}
-function startPulse(t){
-  const entryIdxs=(t.entryLots||[]).filter(e=>e.idx!=null&&e.date===t.date).map(e=>({idx:e.idx,side:e.side}));
-  pulse={idx:t.idx,side:t.side,grp:t.grp,entryIdxs,start:Date.now()};
+function stopPulse(){pair=null;if(pulseRAF){cancelAnimationFrame(pulseRAF);pulseRAF=null;}}
+// 点击任一买卖标记/明细：平仓→找对应开仓，开仓→找对应平仓；视野同步覆盖两端
+function startPair(t){
+  if(t.idx==null)return;
+  const lots=(t.isopen?(t.exitLots||[]):(t.entryLots||[]));
+  const nodes=lots.map(n=>({idx:n.idx,side:n.side,grp:n.grp,date:n.date,time:n.time,px:n.px,qty:n.qty}));
+  pair={src:t,idx:t.idx,side:t.side,grp:t.grp,nodes,start:Date.now()};
+  // 视野自动覆盖被点击点与同日配对点，保证两端都在画面内
+  const vis=[t.idx].concat(nodes.filter(n=>n.idx!=null&&n.date===t.date).map(n=>n.idx));
+  if(vis.length>1){
+    const mn=Math.min(...vis),mx=Math.max(...vis),pad=8;
+    let lo=Math.max(0,mn-pad),hi=Math.min(390,mx+pad);
+    const minSpan=40;if(hi-lo<minSpan){const c=(lo+hi)/2;lo=Math.max(0,c-minSpan/2);hi=Math.min(390,lo+minSpan);}
+    view={lo,hi};
+  }
   if(pulseRAF)cancelAnimationFrame(pulseRAF);
   renderChart();
   const step=()=>{
-    if(!pulse)return;
-    if(Date.now()-pulse.start>=1800){pulse=null;pulseRAF=null;renderChart();return;}
+    if(!pair)return;
+    if(Date.now()-pair.start>=1800){pulseRAF=null;renderChart();return;}
     renderChart();
     pulseRAF=requestAnimationFrame(step);
   };
@@ -334,10 +390,9 @@ function renderTradeTable(){
   ts.slice().sort((a,b)=>a.time.localeCompare(b.time)).forEach(t=>{
     const tr=document.createElement('tr');
     if(t.idx!=null){tr.style.cursor='pointer';tr.onclick=()=>{
-      view={lo:Math.max(0,t.idx-25),hi:Math.min(390,t.idx+25)};
       document.querySelectorAll('#tradeTbl tbody tr.sel').forEach(x=>x.classList.remove('sel'));
       tr.classList.add('sel');
-      renderChart();startPulse(t);
+      startPair(t);
       document.getElementById('cv').scrollIntoView({behavior:'smooth',block:'center'});
     };}
     tr.innerHTML='<td class="l">'+t.time.slice(0,8)+'</td><td class="l">'+t.symbol+'</td>'+
