@@ -128,7 +128,9 @@ function renderChart(){
   let ymin=Infinity,ymax=-Infinity;
   for(let i=lo;i<hi&&i<bars.length;i++){ymin=Math.min(ymin,bars[i][2]);ymax=Math.max(ymax,bars[i][1]);}
   if(!isFinite(ymin)){view={lo:0,hi:390};return renderChart();}
-  const pad=(ymax-ymin)*0.08||1;ymin-=pad;ymax+=pad;
+  // 上下预留足够像素给 K 线外侧的买卖标记，避免放大后被裁
+  const padPx=28, pricePerPx=(ymax-ymin)/ch;
+  const pad=Math.max((ymax-ymin)*0.08, pricePerPx*padPx)||1;ymin-=pad;ymax+=pad;
   const X=i=>padL+(i-lo+0.5)/Math.max(1,(hi-lo))*cw;
   const Y=v=>padT+(ymax-v)/(ymax-ymin)*ch;
   const bw=Math.max(1.5,Math.min(9,cw/(hi-lo)*0.72));
@@ -145,17 +147,32 @@ function renderChart(){
   if(hoverIdx>=lo&&hoverIdx<hi&&hoverIdx<bars.length){
     const x=X(hoverIdx);ctx.strokeStyle='rgba(37,99,235,.5)';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(x,padT);ctx.lineTo(x,padT+ch);ctx.stroke();ctx.setLineDash([]);
   }
-  const marks=[];
+  const markGroups={};
   trades.forEach(t=>{
     if(t.idx<lo||t.idx>=hi)return;
-    const x=X(t.idx),bar=bars[t.idx],buy=t.side==='BUY';
-    const py=buy?Y(bar[3])+14:Y(bar[2])-14;
-    ctx.save();ctx.globalAlpha=t.isopen?1:0.6;
-    ctx.fillStyle=buy?UP:DOWN;ctx.beginPath();
-    if(buy){ctx.moveTo(x,py-8);ctx.lineTo(x-5,py);ctx.lineTo(x+5,py);}
-    else{ctx.moveTo(x,py+8);ctx.lineTo(x-5,py);ctx.lineTo(x+5,py);}
+    const key=t.idx+'|'+t.side;
+    (markGroups[key]=markGroups[key]||[]).push(t);
+  });
+  const marks=[];
+  Object.values(markGroups).forEach(grp=>{
+    const t=grp[0],x=X(t.idx),bar=bars[t.idx],buy=t.side==='BUY';
+    const isopen=grp.some(g=>g.isopen);
+    // 买入锚在最低点下方、卖出锚在最高点上方，避开 K 线实体与影线
+    const py=buy?Math.min(padT+ch-4,Y(bar[2])+12):Math.max(padT+4,Y(bar[1])-12);
+    ctx.save();ctx.globalAlpha=isopen?1:0.95;
+    ctx.beginPath();
+    if(buy){ctx.moveTo(x,py-8);ctx.lineTo(x-5.5,py);ctx.lineTo(x+5.5,py);}
+    else{ctx.moveTo(x,py+8);ctx.lineTo(x-5.5,py);ctx.lineTo(x+5.5,py);}
     ctx.closePath();
-    if(t.isopen)ctx.fill();else{ctx.strokeStyle=buy?UP:DOWN;ctx.lineWidth=1.6;ctx.stroke();}
+    // 白色描边隔离同色 K 线，避免红买/绿卖融入红涨/绿跌实体
+    ctx.lineJoin='round';ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.stroke();
+    if(isopen){ctx.fillStyle=buy?UP:DOWN;ctx.fill();}
+    else{ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle=buy?UP:DOWN;ctx.lineWidth=2;ctx.stroke();}
+    if(grp.length>1){
+      ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.lineWidth=2.5;ctx.strokeStyle='#fff';
+      const ty=buy?Math.min(padT+ch-2,py+15):Math.max(padT+9,py-11);
+      ctx.strokeText('×'+grp.length,x,ty);ctx.fillStyle=INK;ctx.fillText('×'+grp.length,x,ty);
+    }
     ctx.restore();
     marks.push({x,y:py,t});
   });
@@ -164,7 +181,7 @@ function renderChart(){
   const buy=allTrades.filter(t=>t.side==='BUY').length, sell=allTrades.length-buy;
   const opens=allTrades.filter(t=>t.isopen).length;
   const rl=allTrades.reduce((a,t)=>a+t.realized,0),cm=allTrades.reduce((a,t)=>a+t.comm,0);
-  document.getElementById('dayNote').innerHTML='<b>当日概况：</b>成交 '+allTrades.length+' 笔（买 '+buy+' / 卖 '+sell+'，开仓 '+opens+' / 平仓 '+(allTrades.length-opens)+'），已实现 <b class="'+(rl>=0?'red':'green')+'">'+money(rl)+'</b>，佣金 $'+fmt(cm)+'。图中 ▲=买入、▼=卖出；实心=开仓、空心=平仓；同一分钟多笔会重叠，可放大查看。';
+  document.getElementById('dayNote').innerHTML='<b>当日概况：</b>成交 '+allTrades.length+' 笔（买 '+buy+' / 卖 '+sell+'，开仓 '+opens+' / 平仓 '+(allTrades.length-opens)+'），已实现 <b class="'+(rl>=0?'red':'green')+'">'+money(rl)+'</b>，佣金 $'+fmt(cm)+'。图中 ▲=买入(标在K线下方)、▼=卖出(标在K线上方)；实心=开仓、空心=平仓；同分钟同向多笔合并并标 ×N，悬浮可看明细。';
 }
 
 function hitTest(mx,my){
