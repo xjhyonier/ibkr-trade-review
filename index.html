@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>IBKR 交易择时复盘 · 1分K线买卖点</title>
+<link rel="stylesheet" href="styles.css"/>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>IBKR 交易择时复盘 · 1分K线买卖点</h1>
+    <div class="sub">成交按美东时间(EST)精确对齐到对应标的 1 分钟 K 线；每日追加成交与对应标的 1 分 K，自动累积。红涨绿跌（A股习惯），▲买入 ▼卖出，实心=开仓 / 空心=平仓。</div>
+  </div>
+  <div class="hdr-meta" id="hdrMeta"></div>
+</header>
+
+<div class="kpis">
+  <div class="kpi"><div class="l">累计交易日</div><div class="v blue" id="k0"></div><div class="s" id="k0s"></div></div>
+  <div class="kpi"><div class="l">已对齐 / 总成交</div><div class="v blue" id="k1"></div><div class="s" id="k1s"></div></div>
+  <div class="kpi"><div class="l">开仓追高/追低</div><div class="v red" id="k2"></div><div class="s" id="k2s"></div></div>
+  <div class="kpi"><div class="l">开仓后 5 分钟方向正确率</div><div class="v" id="k3"></div><div class="s" id="k3s"></div></div>
+  <div class="kpi"><div class="l">尾盘 15:00-16:00 已实现</div><div class="v" id="k4"></div><div class="s" id="k4s"></div></div>
+  <div class="kpi"><div class="l">累计已实现 / 佣金</div><div class="v" id="k5"></div><div class="s" id="k5s"></div></div>
+</div>
+
+<div class="mainnav">
+  <button class="nv on" data-view="chart">K线买卖点复盘</button>
+  <button class="nv" data-view="stats">全局择时统计</button>
+  <button class="nv" data-view="log">每日录入台账</button>
+</div>
+
+<!-- 视图1：K线 -->
+<section id="view-chart" class="view">
+<div class="card">
+  <div class="card-h"><h2 id="chartTitle">1分K线 + 买卖点</h2>
+    <div class="ctrl">
+      <label>标的</label><select id="proxySel"><option value="ALL">全部</option><option value="SPY">SPY(标普500)</option><option value="QQQ">QQQ</option><option value="ANT">ANT</option><option value="MRNA">MRNA</option></select>
+      <label>显示</label><select id="phaseSel"><option value="ALL">全部买卖</option><option value="OPEN">仅开仓</option><option value="CLOSE">仅平仓</option></select>
+      <button class="sm" id="zoomIn">放大 +</button><button class="sm" id="zoomOut">缩小 −</button><button class="sm" id="zoomReset">重置</button>
+    </div>
+  </div>
+  <div class="tabs" id="dayTabs"></div>
+  <div class="legend">
+    <span><i class="tri up"></i> 买入开仓</span>
+    <span><i class="tri up hollow"></i> 买入平仓</span>
+    <span><i class="tri dn"></i> 卖出开仓</span>
+    <span><i class="tri dn hollow"></i> 卖出平仓</span>
+    <span style="margin-left:auto">滚轮缩放 · 拖拽平移 · 悬浮查看该分钟合约明细</span>
+  </div>
+  <div class="chartbox"><canvas id="cv"></canvas><div id="tip"></div></div>
+  <div class="note" id="dayNote"></div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <div class="card-h"><h2>当日成交明细（点击定位到K线）</h2><span class="sub" id="dayTradeCnt" style="margin:0"></span></div>
+    <div class="scroll"><table id="tradeTbl"><thead><tr>
+      <th class="l">时间</th><th class="l">合约</th><th>方向</th><th>期权价</th><th>标的位</th><th>佣金</th><th>已实现</th><th>+5分</th>
+    </tr></thead><tbody></tbody></table></div>
+  </div>
+  <div>
+    <div class="card">
+      <div class="card-h"><h2>按小时：已实现盈亏</h2></div>
+      <div style="padding:10px 16px"><canvas id="hourCv" height="230"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>平仓位置 × 已实现盈亏</h2></div>
+      <div style="padding:10px 16px"><canvas id="posCv" height="200"></canvas></div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- 视图2：全局统计 -->
+<section id="view-stats" class="view" style="display:none">
+  <div class="card">
+    <div class="card-h"><h2>开仓后标的涨跌 × 持仓方向（正=方向正确）</h2></div>
+    <div style="padding:14px 16px"><canvas id="fwdCv" height="240"></canvas></div>
+    <div class="note" id="fwdNote"></div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <div class="card-h"><h2>开仓位置分布（按方向敞口）</h2></div>
+      <div style="padding:10px 16px"><canvas id="openPosCv" height="240"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>买卖点位置分布（全部成交）</h2></div>
+      <div style="padding:10px 16px"><canvas id="allPosCv" height="240"></canvas></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>核心择时结论</h2></div>
+    <div class="note" id="conclusion"></div>
+  </div>
+</section>
+
+<!-- 视图3：每日录入台账 -->
+<section id="view-log" class="view" style="display:none">
+  <div class="card">
+    <div class="card-h"><h2>每日录入台账</h2><span class="sub" style="margin:0">每次增量构建自动留档，可追溯数据来源、新增交易日与 1 分 K 覆盖</span></div>
+    <div class="scroll"><table id="logTbl"><thead><tr>
+      <th class="l">构建时间</th><th class="l">数据来源</th><th class="l">新增交易日</th><th>累计交易日</th><th>1分K键数</th><th>成交数</th><th>对齐数</th>
+    </tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>1 分 K 数据覆盖清单</h2></div>
+    <div class="scroll"><table id="barsTbl"><thead><tr>
+      <th class="l">标的</th><th class="l">日期</th><th>K线根数</th><th class="l">开盘→收盘</th>
+    </tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>超出常规盘K线的成交（盘前/盘后/夜盘/周末）</h2><span class="sub" id="uncCnt" style="margin:0"></span></div>
+    <div class="scroll"><table id="uncTbl"><thead><tr>
+      <th class="l">日期</th><th class="l">时间</th><th class="l">合约</th><th>数量</th><th>期权价</th><th>佣金</th><th>已实现</th>
+    </tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+</div>
+<script src="data/bundle.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
