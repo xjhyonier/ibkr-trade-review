@@ -70,6 +70,31 @@ const tradesByGroup={};
   (tradesByGroup[t.grp]=tradesByGroup[t.grp]||{});
   (tradesByGroup[t.grp][t.date]=tradesByGroup[t.grp][t.date]||[]).push(t);
 });
+
+// FIFO 配对：为每笔平仓成交挂上对应的开仓（买入/卖出开仓）明细
+// 用全量成交（含盘前/盘后未对齐的 uncovered）按合约分组、时间升序配对
+(function buildEntryLots(){
+  const all=(D.trades||[]).concat(D.uncovered||[]);
+  const bySym={};
+  all.forEach(t=>{(bySym[t.symbol]=bySym[t.symbol]||[]).push(t);});
+  Object.keys(bySym).forEach(sym=>{
+    const list=bySym[sym].slice().sort((a,b)=>(a.date+' '+a.time).localeCompare(b.date+' '+b.time));
+    const q=[]; // 开仓队列 {t,rem}
+    list.forEach(t=>{
+      if(t.isopen){q.push({t,rem:Math.abs(t.qty)});}
+      else{
+        let need=Math.abs(t.qty),lots=[];
+        while(need>0&&q.length){
+          const h=q[0],take=Math.min(need,h.rem);
+          lots.push({date:h.t.date,time:h.t.time,px:h.t.trade_px,qty:take,side:h.t.side,idx:h.t.idx});
+          h.rem-=take;need-=take;
+          if(h.rem<=0)q.shift();
+        }
+        t.entryLots=lots;
+      }
+    });
+  });
+})();
 function activeDays(){ // 当前标的有成交的日期
   const g=curProxy();
   if(g==='ALL') return DAYS.filter(d=>(tradesByDay[d]||[]).length>0);
@@ -210,6 +235,24 @@ function renderChart(){
         ctx.globalAlpha=(1-q)*0.9;ctx.strokeStyle=buy?UP:DOWN;ctx.lineWidth=2.5;
         ctx.beginPath();ctx.arc(px,py,8+q*26,0,Math.PI*2);ctx.stroke();
       }
+      // 若为平仓，同时标出对应买入点并画连线，直观呈现「买入→卖出」配对
+      (pulse.entryIdxs||[]).forEach(ei=>{
+        if(ei.idx<lo||ei.idx>=hi)return;
+        const ex=X(ei.idx),ebar=bars[ei.idx],ebuy=ei.side==='BUY';
+        const em=marks.find(m=>m.t.idx===ei.idx&&m.t.side===ei.side);
+        const ey=em?em.y:(ebuy?Y(ebar[2])+12:Y(ebar[1])-12);
+        const ec=ebuy?UP:DOWN;
+        ctx.globalAlpha=Math.max(0,1-k);ctx.strokeStyle=ec;ctx.lineWidth=1.4;ctx.setLineDash([4,3]);
+        ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(px,py);ctx.stroke();ctx.setLineDash([]);
+        for(let j=0;j<2;j++){
+          const q=k*1.5-j*0.35;
+          if(q<0||q>1)continue;
+          ctx.globalAlpha=(1-q)*0.85;ctx.strokeStyle=ec;ctx.lineWidth=2;
+          ctx.beginPath();ctx.arc(ex,ey,6+q*18,0,Math.PI*2);ctx.stroke();
+        }
+        ctx.globalAlpha=Math.max(0,1-k);ctx.fillStyle=ec;ctx.font='bold 10px sans-serif';
+        ctx.textAlign='center';ctx.fillText(ebuy?'买':'卖',ex,ey+(ebuy?-10:16));
+      });
       ctx.restore();
     }
   }
@@ -243,9 +286,24 @@ cv.addEventListener('mousemove',e=>{
   ts.forEach(t=>{
     html+='<div class="r"><b class="'+(t.side==='BUY'?'b':'s')+'">'+(t.side==='BUY'?'▲买':'▼卖')+'</b> '+(t.isopen?'开':'平')+' '+t.symbol+' ×'+Math.abs(t.qty)+
       ' @ '+fmt(t.trade_px)+' <span style="opacity:.7">位'+Math.round(t.pos*100)+'%</span>'+(t.realized?' <b class="'+(t.realized>0?'b':'s')+'">'+sign(t.realized)+'</b>':'')+'</div>';
+    if(!t.isopen){
+      const lots=t.entryLots||[];
+      if(lots.length){
+        lots.forEach((e,i)=>{
+          const diff=(t.side==='SELL'?1:-1)*(t.trade_px-e.px), pl=diff*e.qty*100; // 美股期权乘数 100
+          html+='<div class="r e" style="color:#cbd5e1">'+(i===0?'↳ 对应买入 ':'　　　　　')+
+            e.time.slice(0,8)+(e.date!==t.date?'('+e.date.slice(5)+')':'')+' @ '+fmt(e.px)+' ×'+e.qty+
+            ' <span style="opacity:.8">价差 '+(diff>=0?'+':'')+fmt(diff)+'</span>'+
+            ' <b class="'+(pl>=0?'b':'s')+'">≈'+(pl>0?'+':'')+'$'+fmt(Math.abs(pl),0)+'</b></div>';
+        });
+      }else{
+        html+='<div class="r e" style="color:#9ca3af">↳ 对应买入：期初持仓 / 盘前夜盘（无匹配开仓）</div>';
+      }
+    }
   });
   tip.innerHTML=html;tip.style.display='block';
-  tip.style.left=Math.min(mx+14,m.W-350)+'px';tip.style.top=Math.min(my+14,m.H-150)+'px';
+  const th=tip.offsetHeight||150;
+  tip.style.left=Math.min(mx+14,m.W-350)+'px';tip.style.top=Math.max(4,Math.min(my+14,m.H-th-6))+'px';
   renderChart();
 });
 cv.addEventListener('mouseleave',()=>{dragX=null;hoverIdx=-1;tip.style.display='none';renderChart();});
@@ -255,7 +313,8 @@ cv.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.15:0.87);},
 
 function stopPulse(){pulse=null;if(pulseRAF){cancelAnimationFrame(pulseRAF);pulseRAF=null;}}
 function startPulse(t){
-  pulse={idx:t.idx,side:t.side,grp:t.grp,start:Date.now()};
+  const entryIdxs=(t.entryLots||[]).filter(e=>e.idx!=null&&e.date===t.date).map(e=>({idx:e.idx,side:e.side}));
+  pulse={idx:t.idx,side:t.side,grp:t.grp,entryIdxs,start:Date.now()};
   if(pulseRAF)cancelAnimationFrame(pulseRAF);
   renderChart();
   const step=()=>{
