@@ -3,6 +3,8 @@ const D = window.IBKR_DATA;
 if(!D){document.body.innerHTML='<p style="padding:40px">数据未加载，请确认 data/bundle.js 存在。</p>';}
 const UP='#e0453a', DOWN='#12924a', BLUE='#2563eb', GRID='#eceff3', INK='#1f2329', MUTED='#6b7280';
 const fmt=(x,n=2)=> (x==null||x===''? '—':Number(x).toFixed(n));
+// K线分钟索引：0 = 09:30 EST，390 = 16:00 EST
+const minToHHMM=idx=>{const t=9*60+30+idx;return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
 const sign=x=> (x>0?'+':'')+fmt(x);
 const money=x=> (x<0?'-$':'$')+fmt(Math.abs(x));
 const S=D.summary||{};
@@ -132,7 +134,7 @@ function renderChart(){
   const bw=Math.max(1.5,Math.min(9,cw/(hi-lo)*0.72));
   ctx.strokeStyle=GRID;ctx.lineWidth=1;ctx.font='11px sans-serif';ctx.fillStyle=MUTED;
   for(let k=0;k<=5;k++){const v=ymin+(ymax-ymin)*k/5,y=Y(v);ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W-padR,y);ctx.stroke();ctx.textAlign='right';ctx.fillText(fmt(v,2),padL-8,y+4);}
-  for(let m=0;m<=390;m+=30){if(m<lo||m>hi)continue;const x=X(m);ctx.beginPath();ctx.moveTo(x,padT);ctx.lineTo(x,padT+ch);ctx.stroke();ctx.textAlign='center';const hh=String(9+Math.floor(m/60)).padStart(2,'0'),mm=String(m%60).padStart(2,'0');ctx.fillText(hh+':'+mm,x,H-12);}
+  for(let m=0;m<=390;m+=30){if(m<lo||m>hi)continue;const x=X(m);ctx.beginPath();ctx.moveTo(x,padT);ctx.lineTo(x,padT+ch);ctx.stroke();ctx.textAlign='center';ctx.fillText(minToHHMM(m),x,H-12);}
   for(let i=lo;i<hi&&i<bars.length;i++){
     const [o,h,l,c]=bars[i],x=X(i),up=c>=o;
     ctx.strokeStyle=up?UP:DOWN;ctx.fillStyle=up?UP:DOWN;ctx.lineWidth=1;
@@ -179,9 +181,9 @@ cv.addEventListener('mousemove',e=>{
   const hit=hitTest(mx,my);
   if(!hit){hoverIdx=-1;tip.style.display='none';renderChart();return;}
   hoverIdx=hit.idx;
-  const bar=m.bars[hit.idx],hh=String(9+Math.floor(hit.idx/60)).padStart(2,'0'),mm=String(hit.idx%60).padStart(2,'0');
+  const bar=m.bars[hit.idx],hhmm=minToHHMM(hit.idx);
   const ts=m.trades.filter(t=>t.idx===hit.idx);
-  let html='<div class="m">'+curDay+' '+hh+':'+mm+' · O '+fmt(bar[0])+' H '+fmt(bar[1])+' L '+fmt(bar[2])+' C '+fmt(bar[3])+'</div>';
+  let html='<div class="m">'+curDay+' '+hhmm+' · O '+fmt(bar[0])+' H '+fmt(bar[1])+' L '+fmt(bar[2])+' C '+fmt(bar[3])+'</div>';
   if(ts.length===0)html+='<div class="r" style="color:#9ca3af">该分钟无成交</div>';
   ts.forEach(t=>{
     html+='<div class="r"><b class="'+(t.side==='BUY'?'b':'s')+'">'+(t.side==='BUY'?'▲买':'▼卖')+'</b> '+(t.isopen?'开':'平')+' '+t.symbol+' ×'+Math.abs(t.qty)+
