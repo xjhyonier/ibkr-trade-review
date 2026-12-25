@@ -142,8 +142,8 @@ document.getElementById('proxySel').onchange=()=>{stopPulse();renderDayTabs();re
 document.getElementById('phaseSel').onchange=()=>{stopPulse();renderAll();};
 document.getElementById('zoomIn').onclick=()=>zoom(0.7);
 document.getElementById('zoomOut').onclick=()=>zoom(1.4);
-document.getElementById('zoomReset').onclick=()=>{stopPulse();view={lo:0,hi:390};renderChart();};
-function zoom(f){stopPulse();const c=(view.lo+view.hi)/2,w=(view.hi-view.lo)*f;view.lo=Math.max(0,c-w/2);view.hi=Math.min(390,c+w/2);if(view.hi-view.lo<20)view.hi=view.lo+20;renderChart();}
+document.getElementById('zoomReset').onclick=()=>{view={lo:0,hi:390};renderChart();};
+function zoom(f){const c=(view.lo+view.hi)/2,w=(view.hi-view.lo)*f;view.lo=Math.max(0,c-w/2);view.hi=Math.min(390,c+w/2);if(view.hi-view.lo<20)view.hi=view.lo+20;renderChart();}
 
 const cv=document.getElementById('cv'), ctx=cv.getContext('2d'), tip=document.getElementById('tip');
 function curProxy(){return document.getElementById('proxySel').value;}
@@ -225,41 +225,38 @@ function renderChart(){
     ctx.restore();
     marks.push({x,y:py,t});
   });
-  // 点击买卖标记/明细后的配对连线：常驻虚线连接两笔交易 + 两端脉冲圈与标签
+  // 点击买卖标记/明细后的配对连线：常驻虚线连接两笔交易，视野外也延伸到边缘并给方向提示
   if(pair){
     const el=Date.now()-pair.start, DUR=1800, k=Math.min(1,el/DUR);
-    const src=pair.src;
-    // 源节点（被点击的买卖点）坐标
-    const sp=pair.idx>=lo&&pair.idx<hi ? X(pair.idx) : null;
-    const sbar=sp!=null?bars[pair.idx]:null;
-    const sm=sp!=null?marks.find(m=>m.t.idx===pair.idx&&m.t.side===pair.side&&m.t.grp===pair.grp):null;
     const sbuy=pair.side==='BUY';
-    const sy=sm?sm.y:(sbar?(sbuy?Y(sbar[2])+12:Y(sbar[1])-12):null);
+    // 统一计算节点屏幕坐标（允许超出 [lo,hi)，Y 用全天 bars 上的价格映射）
+    const nodeXY=(idx,side,grp)=>{
+      const bar=bars[idx];if(!bar)return null;
+      const m=marks.find(mm=>mm.t.idx===idx&&mm.t.side===side&&mm.t.grp===grp);
+      const off=grp==='SPX'?26:12;
+      return {x:X(idx),y:m?m.y:(side==='BUY'?Y(bar[2])+off:Y(bar[1])-off),vis:idx>=lo&&idx<hi};
+    };
+    const sN=nodeXY(pair.idx,pair.side,pair.grp), sp=sN?sN.x:null, sy=sN?sN.y:null;
     ctx.save();
-    // 源节点竖带高亮（常驻淡蓝）
-    if(sp!=null){
-      ctx.fillStyle='rgba(37,99,235,0.10)';
-      ctx.fillRect(sp-bw/2-4,padT,bw+8,ch);
-      // 源节点脉冲圈（1.8s 内扩散）
-      if(el<DUR)for(let j=0;j<2;j++){
-        const q=k*1.5-j*0.35;
-        if(q<0||q>1)continue;
-        ctx.globalAlpha=(1-q)*0.9;ctx.strokeStyle=sbuy?UP:DOWN;ctx.lineWidth=2.5;
-        ctx.beginPath();ctx.arc(sp,sy,8+q*26,0,Math.PI*2);ctx.stroke();
-      }
-      // 源节点常驻描边圈
-      ctx.globalAlpha=1;ctx.strokeStyle=BLUE;ctx.lineWidth=2;
-      ctx.beginPath();ctx.arc(sp,sy,9,0,Math.PI*2);ctx.stroke();
+    // 裁剪到绘图区，让连线延伸到边缘而不溢出到坐标轴/时间轴
+    ctx.beginPath();ctx.rect(padL,padT,cw,ch);ctx.clip();
+    // 源节点竖带高亮（常驻淡蓝，仅可见时）
+    if(sN&&sN.vis){ctx.fillStyle='rgba(37,99,235,0.10)';ctx.fillRect(sp-bw/2-4,padT,bw+8,ch);}
+    // 源节点脉冲圈（1.8s 内扩散）
+    if(sN&&el<DUR)for(let j=0;j<2;j++){
+      const q=k*1.5-j*0.35;if(q<0||q>1)continue;
+      ctx.globalAlpha=(1-q)*0.9;ctx.strokeStyle=sbuy?UP:DOWN;ctx.lineWidth=2.5;
+      ctx.beginPath();ctx.arc(sp,sy,8+q*26,0,Math.PI*2);ctx.stroke();
     }
-    // 配对节点（同日、有 idx 的才画连线）
+    // 源节点常驻描边圈
+    if(sN){ctx.globalAlpha=1;ctx.strokeStyle=BLUE;ctx.lineWidth=2;ctx.beginPath();ctx.arc(sp,sy,9,0,Math.PI*2);ctx.stroke();}
+    // 配对节点（同日、有 idx 即画，不再因超出视野跳过）
     (pair.nodes||[]).forEach(n=>{
-      if(n.idx==null||n.date!==curDay||n.idx<lo||n.idx>=hi)return;
-      const ex=X(n.idx),ebar=bars[n.idx],ebuy=n.side==='BUY';
-      const em=marks.find(m=>m.t.idx===n.idx&&m.t.side===n.side&&m.t.grp===n.grp);
-      const ey=em?em.y:(ebuy?Y(ebar[2])+12:Y(ebar[1])-12);
-      const ec=ebuy?UP:DOWN;
-      // 虚线连接源节点 ↔ 配对节点
-      if(sp!=null){
+      if(n.idx==null||n.date!==curDay)return;
+      const eN=nodeXY(n.idx,n.side,n.grp);if(!eN)return;
+      const ex=eN.x,ey=eN.y,ebuy=n.side==='BUY',ec=ebuy?UP:DOWN;
+      // 虚线连接源节点 ↔ 配对节点（clip 保证只显示绘图区内的线段，一直连到边缘）
+      if(sN){
         ctx.globalAlpha=0.9;ctx.strokeStyle=BLUE;ctx.lineWidth=1.8;ctx.setLineDash([6,4]);
         ctx.beginPath();ctx.moveTo(sp,sy);ctx.lineTo(ex,ey);ctx.stroke();ctx.setLineDash([]);
       }
@@ -267,19 +264,45 @@ function renderChart(){
       ctx.globalAlpha=1;ctx.strokeStyle=BLUE;ctx.lineWidth=2;
       ctx.beginPath();ctx.arc(ex,ey,9,0,Math.PI*2);ctx.stroke();
       if(el<DUR)for(let j=0;j<2;j++){
-        const q=k*1.5-j*0.35;
-        if(q<0||q>1)continue;
+        const q=k*1.5-j*0.35;if(q<0||q>1)continue;
         ctx.globalAlpha=(1-q)*0.85;ctx.strokeStyle=ec;ctx.lineWidth=2;
         ctx.beginPath();ctx.arc(ex,ey,6+q*18,0,Math.PI*2);ctx.stroke();
       }
-      // 标签：买/卖 + 时间
-      ctx.globalAlpha=1;ctx.fillStyle=ec;ctx.font='bold 10px sans-serif';ctx.textAlign='center';
-      ctx.lineWidth=2.5;ctx.strokeStyle='#fff';
-      const label=(ebuy?'买':'卖')+' '+n.time.slice(0,5);
-      const ly=ey+(ebuy?-13:18);
-      ctx.strokeText(label,ex,ly);ctx.fillText(label,ex,ly);
+      // 标签：买/卖 + 时间（可见时贴标记画；视野外由下方边缘箭头提示）
+      if(eN.vis){
+        ctx.globalAlpha=1;ctx.fillStyle=ec;ctx.font='bold 10px sans-serif';ctx.textAlign='center';
+        ctx.lineWidth=2.5;ctx.strokeStyle='#fff';
+        const label=(ebuy?'买':'卖')+' '+n.time.slice(0,5);
+        const ly=ey+(ebuy?-13:18);
+        ctx.strokeText(label,ex,ly);ctx.fillText(label,ex,ly);
+      }
     });
     ctx.restore();
+    // 视野外节点：在绘图区左右边缘画方向箭头 + 标签，明确指向视野外的买卖点
+    const edgeHint=(nd,side,time)=>{
+      if(!nd||nd.vis)return;
+      const left=nd.x<padL, right=nd.x>padL+cw;
+      if(!left&&!right)return;
+      const ex=left?padL+4:padL+cw-4;
+      const ey=Math.max(padT+14,Math.min(padT+ch-14,nd.y));
+      const ec=side==='BUY'?UP:DOWN;
+      ctx.save();
+      ctx.fillStyle=ec;ctx.beginPath();
+      if(left){ctx.moveTo(ex-3,ey);ctx.lineTo(ex+6,ey-6);ctx.lineTo(ex+6,ey+6);}
+      else{ctx.moveTo(ex+3,ey);ctx.lineTo(ex-6,ey-6);ctx.lineTo(ex-6,ey+6);}
+      ctx.closePath();ctx.fill();
+      ctx.font='bold 10px sans-serif';ctx.textAlign=left?'left':'right';
+      const label=(side==='BUY'?'买':'卖')+' '+time.slice(0,5)+(left?' ◀':' ▶');
+      ctx.lineWidth=2.5;ctx.strokeStyle='#fff';
+      const tx=left?ex+9:ex-9;
+      ctx.strokeText(label,tx,ey+3);ctx.fillStyle=ec;ctx.fillText(label,tx,ey+3);
+      ctx.restore();
+    };
+    edgeHint(sN,pair.side,pair.src.time);
+    (pair.nodes||[]).forEach(n=>{
+      if(n.idx==null||n.date!==curDay)return;
+      edgeHint(nodeXY(n.idx,n.side,n.grp),n.side,n.time);
+    });
   }
   chartMeta={X,Y,lo,hi,bars,trades,marks,W,H,padL,padR,padT,ch,bw,cw};
   document.getElementById('chartTitle').textContent=curDay+' · '+(g==='ALL'?'全部标的(主图SPY)':g==='SPX'?'SPX 指数期权(^GSPC 1分K，含SPXW/XSP)':g==='SPY'?'SPY ETF 期权':g)+' 1分K线 + 买卖点';
@@ -345,7 +368,7 @@ cv.addEventListener('mousemove',e=>{
 });
 let downX=null, dragged=false;
 cv.addEventListener('mouseleave',()=>{dragX=null;hoverIdx=-1;tip.style.display='none';renderChart();});
-cv.addEventListener('mousedown',e=>{stopPulse();const r=cv.getBoundingClientRect();dragX=e.clientX-r.left;downX=e.clientX;dragged=false;});
+cv.addEventListener('mousedown',e=>{const r=cv.getBoundingClientRect();dragX=e.clientX-r.left;downX=e.clientX;dragged=false;});
 window.addEventListener('mouseup',e=>{
   // 未发生拖拽的单击：命中买卖标记则触发双向配对连线
   if(!dragged&&downX!==null&&e.target===cv){
@@ -415,9 +438,12 @@ function renderBarChart(cvId, vals, labels, colors, y0Line, maxAbs){
   });
 }
 
-function renderHour(){
-  const h=Object.keys(S.hourly||{}).map(Number).sort((a,b)=>a-b);
-  renderBarChart('hourCv', h.map(x=>S.hourly[x][2]), h.map(x=>x+'时'), h.map(x=>S.hourly[x][2]>=0?UP:DOWN), true);
+function renderHour(){ // 按当前选中日期（及标的）统计每小时已实现盈亏
+  const ts=dayTrades(curDay), hr={};
+  ts.forEach(t=>{const h=parseInt(t.time.split(':')[0],10);hr[h]=(hr[h]||0)+(t.realized||0);});
+  const h=Object.keys(hr).map(Number).sort((a,b)=>a-b);
+  const sub=document.getElementById('hourSub');if(sub)sub.textContent=curDay;
+  renderBarChart('hourCv', h.map(x=>hr[x]), h.map(x=>x+'时'), h.map(x=>hr[x]>=0?UP:DOWN), true);
 }
 function renderPos(){
   const order=['0-20% 低位','20-40%','40-60% 中位','60-80%','80-100% 高位'];
