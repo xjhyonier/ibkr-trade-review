@@ -28,7 +28,10 @@ def exposure(q, cp):
 
 def proxy_of(sym):
     u = sym.split()[0]
-    return 'SPY' if u in ('SPXW','XSP','SPY') else u
+    # SPXW(标普500指数周期权)、XSP(迷你标普500指数) 共用 ^GSPC 指数 1分K；
+    # SPY(标普500 ETF 期权) 用 SPY ETF 1分K，避免指数点位(~7000)与 ETF 价格(~700)混淆
+    if u in ('SPXW','XSP','SPX'): return 'SPX'
+    return u
 
 def start_ts(day):
     return int(datetime.datetime.strptime(day+' 09:30','%Y-%m-%d %H:%M')
@@ -145,7 +148,9 @@ def main():
         note = sys.argv[sys.argv.index('--note')+1]
     bars, trades, sources = load_raw()
     aligned, uncovered = align(trades, bars)
-    days = sorted(set(list(bars.get('SPY',{}).keys()) + [r['date'] for r in trades]))
+    all_bar_days = set()
+    for dd in bars.values(): all_bar_days.update(dd.keys())
+    days = sorted(set(list(all_bar_days) + [r['date'] for r in trades]))
     starts = {d: start_ts(d) for d in days}
     S = summarize(aligned, uncovered, days)
 

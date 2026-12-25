@@ -46,8 +46,8 @@ document.querySelectorAll('.nv').forEach(b=>{
   };
 });
 
-// 动态补充标的下拉
-const proxies=Object.keys(D.bars||{}).filter(p=>p!=='SPY');
+// 动态补充标的下拉（SPY/SPX 已在 HTML 固定，其余动态加入）
+const proxies=Object.keys(D.bars||{}).filter(p=>p!=='SPY'&&p!=='SPX');
 if(proxies.length){
   const sel=document.getElementById('proxySel');
   proxies.forEach(p=>{const o=document.createElement('option');o.value=p;o.textContent=p;sel.appendChild(o);});
@@ -59,7 +59,8 @@ function groupOf(t){
   if(u==='SPXW'||u==='XSP'||u==='SPX')return 'SPX';
   return u;
 }
-function barKeyOf(g){return (g==='ALL'||g==='SPY'||g==='SPX')?'SPY':g;}
+// ALL 视图主图用 SPY（价格轴）；SPX 组切换时主图用 ^GSPC 指数 1分K（点位与 SPXW/XSP 行权价一致）
+function barKeyOf(g){return g==='ALL'?'SPY':g;}
 
 // 按日期 × 标的组归集成交（SPY 与 SPX 各自独立统计）
 const tradesByDay={};
@@ -257,12 +258,12 @@ function renderChart(){
     }
   }
   chartMeta={X,Y,lo,hi,bars,trades,marks,W,H,padL,padR,padT,ch,bw,cw};
-  document.getElementById('chartTitle').textContent=curDay+' · '+(g==='ALL'?'全部标的(SPY/SPX共用SPY主图)':g==='SPX'?'SPX 指数期权(SPY 1分K代理)':g==='SPY'?'SPY ETF 期权':g)+' 1分K线 + 买卖点';
+  document.getElementById('chartTitle').textContent=curDay+' · '+(g==='ALL'?'全部标的(主图SPY)':g==='SPX'?'SPX 指数期权(^GSPC 1分K，含SPXW/XSP)':g==='SPY'?'SPY ETF 期权':g)+' 1分K线 + 买卖点';
   const buy=allTrades.filter(t=>t.side==='BUY').length, sell=allTrades.length-buy;
   const opens=allTrades.filter(t=>t.isopen).length;
   const rl=allTrades.reduce((a,t)=>a+t.realized,0),cm=allTrades.reduce((a,t)=>a+t.comm,0);
   const gspy=allTrades.filter(t=>t.grp==='SPY').length, gspx=allTrades.filter(t=>t.grp==='SPX').length;
-  document.getElementById('dayNote').innerHTML='<b>当日概况：</b>成交 '+allTrades.length+' 笔（SPY '+gspy+' / SPX '+gspx+'；买 '+buy+' / 卖 '+sell+'，开仓 '+opens+' / 平仓 '+(allTrades.length-opens)+'），已实现 <b class="'+(rl>=0?'red':'green')+'">'+money(rl)+'</b>，佣金 $'+fmt(cm)+'。▲/▼=SPY 标在K线内侧、◆/◇=SPX 指数(含SPXW/XSP)标在外侧；实心=开仓、空心=平仓；同分钟同向多笔合并并标 ×N，悬浮可看明细。';
+  document.getElementById('dayNote').innerHTML='<b>当日概况：</b>成交 '+allTrades.length+' 笔（SPY '+gspy+' / SPX '+gspx+'；买 '+buy+' / 卖 '+sell+'，开仓 '+opens+' / 平仓 '+(allTrades.length-opens)+'），已实现 <b class="'+(rl>=0?'red':'green')+'">'+money(rl)+'</b>，佣金 $'+fmt(cm)+'。价格轴：'+(g==='SPX'?'^GSPC 标普500指数(约7000点，与SPXW/XSP行权价一致)':g==='SPY'?'SPY ETF(约700美元)':'主图SPY，切到SPX看指数点位')+'。▲/▼=SPY 标在K线内侧、◆/◇=SPX 指数(含SPXW/XSP)标在外侧；实心=开仓、空心=平仓；同分钟同向多笔合并并标 ×N，悬浮可看明细。';
 }
 
 function hitTest(mx,my){
