@@ -428,6 +428,7 @@ function renderBarChart(cvId, vals, labels, colors, y0Line, maxAbs){
   if(y0Line){ctx.strokeStyle=GRID;ctx.beginPath();ctx.moveTo(padL,y0);ctx.lineTo(W-14,y0);ctx.stroke();}
   ctx.font='10px sans-serif';ctx.fillStyle=MUTED;ctx.textAlign='right';
   if(y0Line){ctx.fillText('+'+max,padL-6,padT+8);ctx.fillText('0',padL-6,y0+3);ctx.fillText('-'+max,padL-6,padT+ch);}
+  else{ctx.fillText(fmt(max,0),padL-6,padT+8);ctx.fillText('0',padL-6,padT+ch);}
   const step=cw/vals.length,bw=Math.min(46,step*0.6);
   vals.forEach((v,i)=>{
     const x=padL+i*step+(step-bw)/2,h=Math.abs(v)/max*(y0Line?ch/2:ch-24);
@@ -442,8 +443,11 @@ function renderHour(){ // 按当前选中日期（及标的）统计每小时已
   const ts=dayTrades(curDay), hr={};
   ts.forEach(t=>{const h=parseInt(t.time.split(':')[0],10);hr[h]=(hr[h]||0)+(t.realized||0);});
   const h=Object.keys(hr).map(Number).sort((a,b)=>a-b);
-  const sub=document.getElementById('hourSub');if(sub)sub.textContent=curDay;
-  renderBarChart('hourCv', h.map(x=>hr[x]), h.map(x=>x+'时'), h.map(x=>hr[x]>=0?UP:DOWN), true);
+  const total=h.reduce((s,x)=>s+hr[x],0);
+  const sub=document.getElementById('hourSub');
+  if(sub)sub.innerHTML=curDay+' · 当日总盈亏 <b class="'+(total>=0?'red':'green')+'">'+money(total)+'</b>';
+  // 柱状图统一从底部 0 基线向上绘制，红=盈利、绿=亏损，绿柱也位于 y 轴上方
+  renderBarChart('hourCv', h.map(x=>hr[x]), h.map(x=>x+'时'), h.map(x=>hr[x]>=0?UP:DOWN), false);
 }
 function renderPos(){
   const order=['0-20% 低位','20-40%','40-60% 中位','60-80%','80-100% 高位'];
