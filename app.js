@@ -51,25 +51,50 @@ if(proxies.length){
   proxies.forEach(p=>{const o=document.createElement('option');o.value=p;o.textContent=p;sel.appendChild(o);});
 }
 
-// 按日期归集成交
+// 按日期 × 标的归集成交（每个标的独立统计）
 const tradesByDay={};
-(D.trades||[]).forEach(t=>{(tradesByDay[t.date]=tradesByDay[t.date]||[]).push(t);});
+const tradesByDayProxy={};
+(D.trades||[]).forEach(t=>{
+  (tradesByDay[t.date]=tradesByDay[t.date]||[]).push(t);
+  (tradesByDayProxy[t.proxy]=tradesByDayProxy[t.proxy]||{});
+  (tradesByDayProxy[t.proxy][t.date]=tradesByDayProxy[t.proxy][t.date]||[]).push(t);
+});
+function activeDays(){ // 当前标的有成交的日期
+  const p=curProxy();
+  if(p==='ALL') return DAYS.filter(d=>(tradesByDay[d]||[]).length>0);
+  return DAYS.filter(d=>((tradesByDayProxy[p]||{})[d]||[]).length>0);
+}
+function dayTrades(d){ // 当前标的当日成交
+  const p=curProxy();
+  if(p==='ALL') return tradesByDay[d]||[];
+  return ((tradesByDayProxy[p]||{})[d]||[]);
+}
 
 let curDay = DAYS.filter(d=>D.bars.SPY&&D.bars.SPY[d]).slice(-1)[0] || DAYS[0];
 let view={lo:0,hi:390}, hoverIdx=-1, dragX=null, chartMeta={};
 
-const tabsEl=document.getElementById('dayTabs');
-DAYS.forEach(d=>{
-  const n=(tradesByDay[d]||[]).length;
-  const hasBar=!!(D.bars.SPY&&D.bars.SPY[d]);
-  const b=document.createElement('button');
-  b.className='tab'+(d===curDay?' on':'');
-  b.innerHTML=d.slice(5)+' <span class="cnt">'+(hasBar?n+'笔':'仅成交')+'</span>';
-  b.onclick=()=>{curDay=d;view={lo:0,hi:390};document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));b.classList.add('on');renderAll();};
-  tabsEl.appendChild(b);
-});
+function renderDayTabs(){
+  const p=curProxy();
+  const days=activeDays();
+  if(days.indexOf(curDay)<0) curDay=days[days.length-1]||DAYS[0];
+  const barKey=(p==='ALL'?'SPY':p);
+  const tabsEl=document.getElementById('dayTabs');
+  tabsEl.innerHTML='';
+  days.forEach(d=>{
+    const n=dayTrades(d).length;
+    const hasBar=!!(D.bars[barKey]&&D.bars[barKey][d]);
+    const b=document.createElement('button');
+    b.className='tab'+(d===curDay?' on':'');
+    b.innerHTML=d.slice(5)+' <span class="cnt">'+(hasBar?n+'笔':'仅成交')+'</span>';
+    b.onclick=()=>{curDay=d;view={lo:0,hi:390};renderDayTabs();renderAll();};
+    tabsEl.appendChild(b);
+  });
+  const tot = p==='ALL' ? (D.trades||[]).length :
+    Object.values(tradesByDayProxy[p]||{}).reduce((a,arr)=>a+arr.length,0);
+  document.getElementById('proxyCnt').textContent = p==='ALL' ? ('全部 '+tot+' 笔') : (p+' '+tot+' 笔');
+}
 
-document.getElementById('proxySel').onchange=renderAll;
+document.getElementById('proxySel').onchange=()=>{renderDayTabs();renderAll();};
 document.getElementById('phaseSel').onchange=renderAll;
 document.getElementById('zoomIn').onclick=()=>zoom(0.7);
 document.getElementById('zoomOut').onclick=()=>zoom(1.4);
@@ -83,8 +108,8 @@ function curPhase(){return document.getElementById('phaseSel').value;}
 function renderChart(){
   const p=curProxy()==='ALL'?'SPY':curProxy();
   const bars=(D.bars[p]||{})[curDay];
-  const allTrades=tradesByDay[curDay]||[];
-  const trades=allTrades.filter(t=>(curProxy()==='ALL'||t.proxy===curProxy()) && (curPhase()==='ALL'||(curPhase()==='OPEN'?t.isopen:!t.isopen)) && t.idx!=null);
+  const allTrades=dayTrades(curDay);
+  const trades=allTrades.filter(t=>(curPhase()==='ALL'||(curPhase()==='OPEN'?t.isopen:!t.isopen)) && t.idx!=null);
   const W=cv.parentElement.clientWidth-16, H=440, dpr=window.devicePixelRatio||1;
   cv.width=W*dpr; cv.height=H*dpr; cv.style.height=H+'px';
   ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
@@ -172,7 +197,7 @@ window.addEventListener('mouseup',()=>{dragX=null;});
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.15:0.87);},{passive:false});
 
 function renderTradeTable(){
-  const ts=(tradesByDay[curDay]||[]).filter(t=>curProxy()==='ALL'||t.proxy===curProxy());
+  const ts=dayTrades(curDay);
   document.getElementById('dayTradeCnt').textContent=ts.length+' 笔';
   const tb=document.querySelector('#tradeTbl tbody');tb.innerHTML='';
   ts.slice().sort((a,b)=>a.time.localeCompare(b.time)).forEach(t=>{
@@ -298,5 +323,6 @@ function renderLog(){
 }
 
 function renderAll(){renderChart();renderTradeTable();renderHour();renderPos();}
+renderDayTabs();
 renderAll();
 window.addEventListener('resize',()=>{if(document.getElementById('view-chart').style.display!=='none')renderChart();});
