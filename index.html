@@ -36,20 +36,26 @@
 <div class="card">
   <div class="card-h"><h2 id="chartTitle">1分K线 + 买卖点</h2>
     <div class="ctrl">
-      <label>标的</label><select id="proxySel"><option value="ALL">全部</option><option value="SPY">SPY(标普ETF)</option><option value="SPX">SPX(标普指数)</option></select><span class="sub" id="proxyCnt" style="margin:0 6px 0 0"></span>
+      <label>时间</label><select id="daySel"></select>
       <label>显示</label><select id="phaseSel"><option value="ALL">全部买卖</option><option value="OPEN">仅开仓</option><option value="CLOSE">仅平仓</option></select>
       <button class="sm" id="zoomIn">放大 +</button><button class="sm" id="zoomOut">缩小 −</button><button class="sm" id="zoomReset">重置</button>
     </div>
   </div>
-  <div class="tabs" id="dayTabs"></div>
+  <div class="tabs" id="symTabs"></div>
   <div class="legend">
-    <span><i class="tri up"></i> ▲ SPY 买入开仓</span>
-    <span><i class="tri dn"></i> ▼ SPY 卖出开仓</span>
-    <span><i class="dia"></i> ◆ SPX 指数(SPXW/XSP，^GSPC)</span>
-    <span class="muted">▲/▼ 在K线内侧(SPY主图)，◆ 在外侧(SPX)；切到「SPX」看指数点位K线；实心=开仓、空心=平仓</span>
-    <span style="margin-left:auto">点击买卖标记看配对虚线 · 滚轮缩放 · 拖拽平移 · 悬浮看明细</span>
+    <span><i class="tri up"></i> ▲ 买入开仓</span>
+    <span><i class="tri dn"></i> ▼ 卖出开仓</span>
+    <span><i class="dia"></i> ◆ 指数期权(SPX/XSP，^GSPC)</span>
+    <span class="muted">标的选项卡仅列当日有成交的标的，按 SPX→XSP→SPY→QQQ 优先排序；▲/▼ 在K线内侧、◆ 在外侧；实心=开仓、空心=平仓</span>
+    <span style="margin-left:auto">点击买卖标记看配对明细表 · 滚轮缩放 · 拖拽平移</span>
   </div>
-  <div class="chartbox"><canvas id="cv"></canvas><div id="tip"></div></div>
+  <div id="pairPanel" class="pair-panel" style="display:none">
+    <div class="pair-h"><b>配对成交明细</b><span class="sub" id="pairMeta" style="margin:0"></span><button class="sm" id="pairClose">关闭 ×</button></div>
+    <div class="scroll"><table id="pairTbl"><thead><tr>
+      <th class="l">合约名称</th><th class="l">买入 时间/价格+数量</th><th class="l">卖出 时间/价格+数量</th><th>持有时长</th><th>佣金</th><th>已实现收益</th><th>收盘价格</th>
+    </tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="chartbox"><canvas id="cv"></canvas></div>
   <div class="note" id="dayNote"></div>
 </div>
 

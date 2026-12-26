@@ -41,10 +41,18 @@ button.sm:hover{border-color:var(--accent)}
 .hollow{opacity:.55}
 .chartbox{position:relative;padding:6px 8px 0}
 canvas{display:block;width:100%;cursor:crosshair}
-#tip{position:absolute;pointer-events:none;background:rgba(17,24,39,.94);color:#f9fafb;border-radius:8px;padding:9px 11px;font-size:11px;line-height:1.55;z-index:20;max-width:340px;box-shadow:0 6px 20px rgba(0,0,0,.25);display:none;font-variant-numeric:tabular-nums}
-#tip .m{font-weight:700;color:#fff;margin-bottom:4px;border-bottom:1px solid rgba(255,255,255,.18);padding-bottom:3px}
-#tip .r{white-space:nowrap}
-#tip .b{color:#fca5a5}#tip .s{color:#86efac}
+.pair-panel{background:#f0f5ff;border-bottom:1px solid #c7d7fa}
+.pair-h{display:flex;align-items:center;gap:10px;padding:8px 16px;font-size:12px}
+.pair-h b{color:var(--accent)}
+.pair-h .sub{color:var(--muted);font-size:11px}
+.pair-h button{margin-left:auto}
+#pairTbl th{background:#e6eefc}
+#pairTbl td{background:#f0f5ff}
+#pairTbl tbody tr{transition:.12s}
+#pairTbl .buy-t{color:var(--up);font-weight:600}
+#pairTbl .sell-t{color:var(--down);font-weight:600}
+#pairTbl .px-qty{color:var(--ink);font-weight:400}
+#pairTbl .sub{color:var(--muted);font-size:11px}
 .grid{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
 table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
 th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}

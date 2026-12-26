@@ -13,7 +13,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW  = os.path.join(ROOT, 'data', 'raw')
 DATA = os.path.join(ROOT, 'data')
 EST  = datetime.timezone(datetime.timedelta(hours=-5))
-BAR_MIN = 390
+BAR_MIN = 390      # 全日常规盘 09:30-16:00
+BAR_FLOOR = 200    # 半日市（如平安夜 09:30-13:00）最少 210 根，放宽下限以兼容
 
 def opt_type(sym):
     for t in sym.split():
@@ -44,7 +45,7 @@ def load_raw():
         if not m: continue
         p, d = m.group(1), m.group(2)
         arr = json.load(open(f, encoding='utf-8'))
-        if len(arr) == BAR_MIN:
+        if len(arr) >= BAR_FLOOR:
             bars[p][d] = arr
     trades = []
     sources = collections.defaultdict(list)
@@ -72,19 +73,21 @@ def align(trades, bars):
         rec = dict(
             date=day, time=tm, symbol=x['symbol'], proxy=p, qty=q,
             trade_px=x['trade_px'], comm=x['comm'], realized=x['realized'], code=x['code'],
-            side='BUY' if q>0 else 'SELL', isopen=str(x['code']).startswith('O'),
+            side='BUY' if q>0 else 'SELL',
+            isopen=str(x['code']).startswith('O') or str(x['code']).endswith(';O'),  # O / O;P / CP;O 均为建仓
             exp=exposure(q, cp), cp=cp,
         )
+        if 'close_px' in x: rec['close_px'] = x['close_px']  # 账单「收盘价格」= 合约自身收盘价
         blist = bars.get(p, {}).get(day)
         t0 = start_ts(day)
-        if blist and t0 <= ts < t0 + BAR_MIN*60:
+        if blist and t0 <= ts < t0 + len(blist)*60:
             idx = (ts - t0)//60
             o,h_,l,c = blist[idx]
             day_hi = max(b[1] for b in blist); day_lo = min(b[2] for b in blist)
             pos = (c-day_lo)/(day_hi-day_lo) if day_hi>day_lo else 0.5
             fwd = {}
             for n in (1,5,15,30):
-                fwd[str(n)] = round((blist[idx+n][3]-c)/c*10000,2) if idx+n<BAR_MIN else None
+                fwd[str(n)] = round((blist[idx+n][3]-c)/c*10000,2) if idx+n<len(blist) else None
             rec.update(idx=idx, pos=round(pos,4), fwd=fwd,
                        bar=[o,h_,l,c], day_hi=day_hi, day_lo=day_lo)
             aligned.append(rec)

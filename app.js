@@ -46,23 +46,19 @@ document.querySelectorAll('.nv').forEach(b=>{
   };
 });
 
-// 动态补充标的下拉（SPY/SPX 已在 HTML 固定，其余动态加入）
-const proxies=Object.keys(D.bars||{}).filter(p=>p!=='SPY'&&p!=='SPX');
-if(proxies.length){
-  const sel=document.getElementById('proxySel');
-  proxies.forEach(p=>{const o=document.createElement('option');o.value=p;o.textContent=p;sel.appendChild(o);});
-}
-
-// 标的组：SPXW/XSP 归 SPX（标普500指数期权），SPY 独立（标普500 ETF 期权）
+// 标的选项卡优先级（默认选中优先级最高者）
+const SYM_PRIORITY=['SPX','XSP','SPY','QQQ'];
+// 标的组：按合约底层代码划分，SPXW/SPX 归 SPX、XSP 独立、SPY/QQQ 等各自独立
 function groupOf(t){
   const u=t.symbol.split(' ')[0];
-  if(u==='SPXW'||u==='XSP'||u==='SPX')return 'SPX';
+  if(u==='SPXW'||u==='SPX')return 'SPX';
   return u;
 }
-// ALL 视图主图用 SPY（价格轴）；SPX 组切换时主图用 ^GSPC 指数 1分K（点位与 SPXW/XSP 行权价一致）
-function barKeyOf(g){return g==='ALL'?'SPY':g;}
+// 主图 K 线：SPX/XSP 均为标普500指数期权，共用 ^GSPC 指数 1分K（点位与 SPXW/XSP 行权价一致）
+function barKeyOf(g){return g==='SPX'||g==='XSP'?'SPX':g;}
+function isIndexGrp(g){return g==='SPX'||g==='XSP';}
 
-// 按日期 × 标的组归集成交（SPY 与 SPX 各自独立统计）
+// 按日期 × 标的组归集成交
 const tradesByDay={};
 const tradesByGroup={};
 (D.trades||[]).forEach(t=>{
@@ -102,55 +98,67 @@ const tradesByGroup={};
     });
   });
 })();
-function activeDays(){ // 当前标的有成交的日期
-  const g=curProxy();
-  if(g==='ALL') return DAYS.filter(d=>(tradesByDay[d]||[]).length>0);
-  return DAYS.filter(d=>((tradesByGroup[g]||{})[d]||[]).length>0);
-}
 function dayTrades(d){ // 当前标的当日成交
-  const g=curProxy();
-  if(g==='ALL') return tradesByDay[d]||[];
-  return ((tradesByGroup[g]||{})[d]||[]);
+  return ((tradesByGroup[curSym]||{})[d]||[]);
+}
+function symbolsOfDay(d){ // 当日有成交的标的，按优先级排序（SPX→XSP→SPY→QQQ，其余按成交数降序）
+  return Object.keys(tradesByGroup)
+    .filter(g=>((tradesByGroup[g]||{})[d]||[]).length>0)
+    .sort((a,b)=>{
+      const ia=SYM_PRIORITY.indexOf(a), ib=SYM_PRIORITY.indexOf(b);
+      if(ia>=0||ib>=0)return (ia<0?99:ia)-(ib<0?99:ib);
+      return ((tradesByGroup[b]||{})[d]||[]).length-((tradesByGroup[a]||{})[d]||[]).length;
+    });
+}
+function defaultSpan(){ // 当日 K 线分钟数（半日市如平安夜为 210，全日 390）
+  const b=(D.bars[barKeyOf(curSym)]||{})[curDay];
+  return b?b.length:390;
 }
 
-let curDay = DAYS.filter(d=>D.bars.SPY&&D.bars.SPY[d]).slice(-1)[0] || DAYS[0];
-let view={lo:0,hi:390}, hoverIdx=-1, dragX=null, chartMeta={};
+let curDay = DAYS.filter(d=>(tradesByDay[d]||[]).length>0).slice(-1)[0] || DAYS[0];
+let curSym = symbolsOfDay(curDay)[0] || Object.keys(tradesByGroup)[0] || 'SPX';
+let view={lo:0,hi:defaultSpan()}, hoverIdx=-1, dragX=null, chartMeta={};
 let pair=null, pulseRAF=null; // 点击买卖标记/明细后的配对连线（常驻，直到切日期/标的/缩放/拖拽/点空白）
 
-function renderDayTabs(){
-  const p=curProxy();
-  const days=activeDays();
-  if(days.indexOf(curDay)<0) curDay=days[days.length-1]||DAYS[0];
-  const barKey=barKeyOf(p);
-  const tabsEl=document.getElementById('dayTabs');
+function renderDaySel(){
+  const sel=document.getElementById('daySel');
+  sel.innerHTML='';
+  DAYS.slice().reverse().forEach(d=>{ // 降序：最近日期在最上面
+    const n=(tradesByDay[d]||[]).length;
+    const o=document.createElement('option');
+    o.value=d;
+    o.textContent=d+'（'+(n?n+'笔':'无成交')+'）';
+    sel.appendChild(o);
+  });
+  sel.value=curDay;
+}
+function renderSymTabs(){
+  const syms=symbolsOfDay(curDay);
+  if(syms.indexOf(curSym)<0) curSym=syms[0]||'SPX';
+  const tabsEl=document.getElementById('symTabs');
   tabsEl.innerHTML='';
-  days.forEach(d=>{
-    const n=dayTrades(d).length;
-    const hasBar=!!(D.bars[barKey]&&D.bars[barKey][d]);
+  syms.forEach(g=>{
+    const n=((tradesByGroup[g]||{})[curDay]||[]).length;
     const b=document.createElement('button');
-    b.className='tab'+(d===curDay?' on':'');
-    b.innerHTML=d.slice(5)+' <span class="cnt">'+(hasBar?n+'笔':'仅成交')+'</span>';
-    b.onclick=()=>{stopPulse();curDay=d;view={lo:0,hi:390};renderDayTabs();renderAll();};
+    b.className='tab'+(g===curSym?' on':'');
+    b.innerHTML=g+' <span class="cnt">'+n+'笔</span>';
+    b.onclick=()=>{stopPulse();curSym=g;view={lo:0,hi:defaultSpan()};renderSymTabs();renderAll();};
     tabsEl.appendChild(b);
   });
-  const tot = p==='ALL' ? (D.trades||[]).length :
-    Object.values(tradesByGroup[p]||{}).reduce((a,arr)=>a+arr.length,0);
-  document.getElementById('proxyCnt').textContent = p==='ALL' ? ('全部 '+tot+' 笔') : (p+' '+tot+' 笔');
 }
 
-document.getElementById('proxySel').onchange=()=>{stopPulse();renderDayTabs();renderAll();};
+document.getElementById('daySel').onchange=()=>{stopPulse();curDay=document.getElementById('daySel').value;renderSymTabs();view={lo:0,hi:defaultSpan()};renderAll();};
 document.getElementById('phaseSel').onchange=()=>{stopPulse();renderAll();};
 document.getElementById('zoomIn').onclick=()=>zoom(0.7);
 document.getElementById('zoomOut').onclick=()=>zoom(1.4);
-document.getElementById('zoomReset').onclick=()=>{view={lo:0,hi:390};renderChart();};
-function zoom(f){const c=(view.lo+view.hi)/2,w=(view.hi-view.lo)*f;view.lo=Math.max(0,c-w/2);view.hi=Math.min(390,c+w/2);if(view.hi-view.lo<20)view.hi=view.lo+20;renderChart();}
+document.getElementById('zoomReset').onclick=()=>{view={lo:0,hi:defaultSpan()};renderChart();};
+function zoom(f){const c=(view.lo+view.hi)/2,w=(view.hi-view.lo)*f,sp=defaultSpan();view.lo=Math.max(0,c-w/2);view.hi=Math.min(sp,c+w/2);if(view.hi-view.lo<20)view.hi=view.lo+20;renderChart();}
 
-const cv=document.getElementById('cv'), ctx=cv.getContext('2d'), tip=document.getElementById('tip');
-function curProxy(){return document.getElementById('proxySel').value;}
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
 function curPhase(){return document.getElementById('phaseSel').value;}
 
 function renderChart(){
-  const g=curProxy(), p=barKeyOf(g);
+  const g=curSym, p=barKeyOf(g);
   const bars=(D.bars[p]||{})[curDay];
   const allTrades=dayTrades(curDay);
   const trades=allTrades.filter(t=>(curPhase()==='ALL'||(curPhase()==='OPEN'?t.isopen:!t.isopen)) && t.idx!=null);
@@ -159,7 +167,7 @@ function renderChart(){
   ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
   if(!bars){
     ctx.fillStyle=MUTED;ctx.font='14px sans-serif';ctx.textAlign='center';
-    ctx.fillText(curDay+' 无 '+p+' 的 1 分 K 线数据（切换"全部"或其它日期查看）',W/2,H/2);
+    ctx.fillText(curDay+' 无 '+g+' 的 1 分 K 线数据（切换其它日期或标的查看）',W/2,H/2);
     chartMeta={};document.getElementById('chartTitle').textContent=curDay+' · '+p+' 无数据';
     const st=allTrades.length;
     document.getElementById('dayNote').innerHTML='<b>当日概况：</b>成交 '+st+' 笔（无常规盘 1 分 K 覆盖，可能为盘前/盘后/周末夜盘）。';
@@ -169,7 +177,7 @@ function renderChart(){
   const lo=Math.floor(view.lo),hi=Math.ceil(view.hi);
   let ymin=Infinity,ymax=-Infinity;
   for(let i=lo;i<hi&&i<bars.length;i++){ymin=Math.min(ymin,bars[i][2]);ymax=Math.max(ymax,bars[i][1]);}
-  if(!isFinite(ymin)){view={lo:0,hi:390};return renderChart();}
+  if(!isFinite(ymin)){view={lo:0,hi:bars.length};return renderChart();}
   // 上下预留足够像素给 K 线外侧的买卖标记，避免放大后被裁
   const padPx=40, pricePerPx=(ymax-ymin)/ch;
   const pad=Math.max((ymax-ymin)*0.08, pricePerPx*padPx)||1;ymin-=pad;ymax+=pad;
@@ -178,7 +186,7 @@ function renderChart(){
   const bw=Math.max(1.5,Math.min(9,cw/(hi-lo)*0.72));
   ctx.strokeStyle=GRID;ctx.lineWidth=1;ctx.font='11px sans-serif';ctx.fillStyle=MUTED;
   for(let k=0;k<=5;k++){const v=ymin+(ymax-ymin)*k/5,y=Y(v);ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W-padR,y);ctx.stroke();ctx.textAlign='right';ctx.fillText(fmt(v,2),padL-8,y+4);}
-  for(let m=0;m<=390;m+=30){if(m<lo||m>hi)continue;const x=X(m);ctx.beginPath();ctx.moveTo(x,padT);ctx.lineTo(x,padT+ch);ctx.stroke();ctx.textAlign='center';ctx.fillText(minToHHMM(m),x,H-12);}
+  for(let m=0;m<=bars.length;m+=30){if(m<lo||m>hi)continue;const x=X(m);ctx.beginPath();ctx.moveTo(x,padT);ctx.lineTo(x,padT+ch);ctx.stroke();ctx.textAlign='center';ctx.fillText(minToHHMM(m),x,H-12);}
   for(let i=lo;i<hi&&i<bars.length;i++){
     const [o,h,l,c]=bars[i],x=X(i),up=c>=o;
     ctx.strokeStyle=up?UP:DOWN;ctx.fillStyle=up?UP:DOWN;ctx.lineWidth=1;
@@ -198,8 +206,8 @@ function renderChart(){
   const marks=[];
   Object.values(markGroups).forEach(grp=>{
     const t=grp[0],x=X(t.idx),bar=bars[t.idx],buy=t.side==='BUY';
-    const isopen=grp.some(g=>g.isopen), isSPX=t.grp==='SPX';
-    // SPY 三角贴 K 线内侧(12px)，SPX 菱形放外侧(26px)，两者永不重叠
+    const isopen=grp.some(g=>g.isopen), isSPX=isIndexGrp(t.grp);
+    // 指数期权(SPX/XSP)菱形放外侧(26px)，ETF/个股三角贴 K 线内侧(12px)
     const off=isSPX?26:12;
     const py=buy?Math.min(padT+ch-4,Y(bar[2])+off):Math.max(padT+4,Y(bar[1])-off);
     ctx.save();ctx.globalAlpha=isopen?1:0.95;
@@ -233,7 +241,7 @@ function renderChart(){
     const nodeXY=(idx,side,grp)=>{
       const bar=bars[idx];if(!bar)return null;
       const m=marks.find(mm=>mm.t.idx===idx&&mm.t.side===side&&mm.t.grp===grp);
-      const off=grp==='SPX'?26:12;
+      const off=isIndexGrp(grp)?26:12;
       return {x:X(idx),y:m?m.y:(side==='BUY'?Y(bar[2])+off:Y(bar[1])-off),vis:idx>=lo&&idx<hi};
     };
     const sN=nodeXY(pair.idx,pair.side,pair.grp), sp=sN?sN.x:null, sy=sN?sN.y:null;
@@ -305,12 +313,13 @@ function renderChart(){
     });
   }
   chartMeta={X,Y,lo,hi,bars,trades,marks,W,H,padL,padR,padT,ch,bw,cw};
-  document.getElementById('chartTitle').textContent=curDay+' · '+(g==='ALL'?'全部标的(主图SPY)':g==='SPX'?'SPX 指数期权(^GSPC 1分K，含SPXW/XSP)':g==='SPY'?'SPY ETF 期权':g)+' 1分K线 + 买卖点';
+  const gname=g==='SPX'?'SPX 指数期权(^GSPC 1分K，SPXW)':g==='XSP'?'XSP 迷你指数期权(^GSPC 1分K)':g==='SPY'?'SPY ETF 期权':g==='QQQ'?'QQQ ETF 期权':g+' 期权';
+  document.getElementById('chartTitle').textContent=curDay+' · '+gname+' 1分K线 + 买卖点';
   const buy=allTrades.filter(t=>t.side==='BUY').length, sell=allTrades.length-buy;
   const opens=allTrades.filter(t=>t.isopen).length;
   const rl=allTrades.reduce((a,t)=>a+t.realized,0),cm=allTrades.reduce((a,t)=>a+t.comm,0);
-  const gspy=allTrades.filter(t=>t.grp==='SPY').length, gspx=allTrades.filter(t=>t.grp==='SPX').length;
-  document.getElementById('dayNote').innerHTML='<b>当日概况：</b>成交 '+allTrades.length+' 笔（SPY '+gspy+' / SPX '+gspx+'；买 '+buy+' / 卖 '+sell+'，开仓 '+opens+' / 平仓 '+(allTrades.length-opens)+'），已实现 <b class="'+(rl>=0?'red':'green')+'">'+money(rl)+'</b>，佣金 $'+fmt(cm)+'。价格轴：'+(g==='SPX'?'^GSPC 标普500指数(约7000点，与SPXW/XSP行权价一致)':g==='SPY'?'SPY ETF(约700美元)':'主图SPY，切到SPX看指数点位')+'。▲/▼=SPY 标在K线内侧、◆/◇=SPX 指数(含SPXW/XSP)标在外侧；实心=开仓、空心=平仓；同分钟同向多笔合并并标 ×N。<b>点击图上买卖标记或右侧明细行</b>，自动显示对应卖出/买入节点并用虚线连接（不改变当前缩放）。';
+  const pxDesc=isIndexGrp(g)?'^GSPC 标普500指数(约7000点，与SPXW/XSP行权价一致)':g+' 标的 1分K';
+  document.getElementById('dayNote').innerHTML='<b>当日概况（'+g+'）：</b>成交 '+allTrades.length+' 笔（买 '+buy+' / 卖 '+sell+'，开仓 '+opens+' / 平仓 '+(allTrades.length-opens)+'），已实现 <b class="'+(rl>=0?'red':'green')+'">'+money(rl)+'</b>，佣金 $'+fmt(cm)+'。价格轴：'+pxDesc+'。'+(isIndexGrp(g)?'◆/◇ 标在K线外侧':'▲/▼ 标在K线内侧')+'；实心=开仓、空心=平仓；同分钟同向多笔合并并标 ×N。<b>点击图上买卖标记或右侧明细行</b>，在图上方表格展示该笔配对的买入/卖出、佣金、已实现收益与当日收盘价，并用虚线连接对应买卖点（不改变当前缩放）。';
 }
 
 function hitTest(mx,my){
@@ -323,51 +332,13 @@ function hitTest(mx,my){
 }
 cv.addEventListener('mousemove',e=>{
   const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,m=chartMeta;if(!m||!m.bars)return;
-  if(dragX!==null){if(Math.abs(mx-dragX)>2)dragged=true;const span=view.hi-view.lo;const dx=(mx-dragX)/m.cw*span;view.lo=Math.max(0,Math.min(390-span,view.lo-dx));view.hi=view.lo+span;dragX=mx;renderChart();return;}
+  if(dragX!==null){if(Math.abs(mx-dragX)>2)dragged=true;const span=view.hi-view.lo,sp=m.bars.length;const dx=(mx-dragX)/m.cw*span;view.lo=Math.max(0,Math.min(sp-span,view.lo-dx));view.hi=view.lo+span;dragX=mx;renderChart();return;}
   const hit=hitTest(mx,my);
-  if(!hit){hoverIdx=-1;tip.style.display='none';renderChart();return;}
-  hoverIdx=hit.idx;
-  const bar=m.bars[hit.idx],hhmm=minToHHMM(hit.idx);
-  const ts=m.trades.filter(t=>t.idx===hit.idx);
-  let html='<div class="m">'+curDay+' '+hhmm+' · O '+fmt(bar[0])+' H '+fmt(bar[1])+' L '+fmt(bar[2])+' C '+fmt(bar[3])+'</div>';
-  if(ts.length===0)html+='<div class="r" style="color:#9ca3af">该分钟无成交</div>';
-  ts.forEach(t=>{
-    html+='<div class="r"><b class="'+(t.side==='BUY'?'b':'s')+'">'+(t.side==='BUY'?'▲买':'▼卖')+'</b> '+(t.isopen?'开':'平')+' '+t.symbol+' ×'+Math.abs(t.qty)+
-      ' @ '+fmt(t.trade_px)+' <span style="opacity:.7">位'+Math.round(t.pos*100)+'%</span>'+(t.realized?' <b class="'+(t.realized>0?'b':'s')+'">'+sign(t.realized)+'</b>':'')+'</div>';
-    if(!t.isopen){
-      const lots=t.entryLots||[];
-      if(lots.length){
-        lots.forEach((e,i)=>{
-          const diff=(t.side==='SELL'?1:-1)*(t.trade_px-e.px), pl=diff*e.qty*100; // 美股期权乘数 100
-          html+='<div class="r e" style="color:#cbd5e1">'+(i===0?'↳ 对应买入 ':'　　　　　')+
-            e.time.slice(0,8)+(e.date!==t.date?'('+e.date.slice(5)+')':'')+' @ '+fmt(e.px)+' ×'+e.qty+
-            ' <span style="opacity:.8">价差 '+(diff>=0?'+':'')+fmt(diff)+'</span>'+
-            ' <b class="'+(pl>=0?'b':'s')+'">≈'+(pl>0?'+':'')+'$'+fmt(Math.abs(pl),0)+'</b></div>';
-        });
-      }else{
-        html+='<div class="r e" style="color:#9ca3af">↳ 对应买入：期初持仓 / 盘前夜盘（无匹配开仓）</div>';
-      }
-    }else{
-      const lots=t.exitLots||[];
-      if(lots.length){
-        lots.forEach((e,i)=>{
-          const diff=(e.side==='SELL'?1:-1)*(e.px-t.trade_px), pl=diff*e.qty*100;
-          html+='<div class="r e" style="color:#cbd5e1">'+(i===0?'↳ 对应卖出 ':'　　　　　')+
-            e.time.slice(0,8)+(e.date!==t.date?'('+e.date.slice(5)+')':'')+' @ '+fmt(e.px)+' ×'+e.qty+
-            (e.realized?' <b class="'+(e.realized>0?'b':'s')+'">已实现 '+sign(e.realized)+'</b>':'')+'</div>';
-        });
-      }else{
-        html+='<div class="r e" style="color:#9ca3af">↳ 对应卖出：期末持仓 / 未平仓</div>';
-      }
-    }
-  });
-  tip.innerHTML=html;tip.style.display='block';
-  const th=tip.offsetHeight||150;
-  tip.style.left=Math.min(mx+14,m.W-350)+'px';tip.style.top=Math.max(4,Math.min(my+14,m.H-th-6))+'px';
-  renderChart();
+  const nh=hit?hit.idx:-1;
+  if(nh!==hoverIdx){hoverIdx=nh;renderChart();}
 });
 let downX=null, dragged=false;
-cv.addEventListener('mouseleave',()=>{dragX=null;hoverIdx=-1;tip.style.display='none';renderChart();});
+cv.addEventListener('mouseleave',()=>{dragX=null;hoverIdx=-1;renderChart();});
 cv.addEventListener('mousedown',e=>{const r=cv.getBoundingClientRect();dragX=e.clientX-r.left;downX=e.clientX;dragged=false;});
 window.addEventListener('mouseup',e=>{
   // 未发生拖拽的单击：命中买卖标记则触发双向配对连线
@@ -380,14 +351,58 @@ window.addEventListener('mouseup',e=>{
 });
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.15:0.87);},{passive:false});
 
-function stopPulse(){pair=null;if(pulseRAF){cancelAnimationFrame(pulseRAF);pulseRAF=null;}}
+function stopPulse(){pair=null;if(pulseRAF){cancelAnimationFrame(pulseRAF);pulseRAF=null;}renderPairTable(null);}
+// 点击买卖标记/明细：在图上方表格展示该笔配对的买入/卖出、佣金、已实现收益与当日收盘价
+function renderPairTable(t){
+  const panel=document.getElementById('pairPanel');
+  if(!t){panel.style.display='none';return;}
+  const lots=(t.isopen?(t.exitLots||[]):(t.entryLots||[]));
+  const share=(raw,qty)=>raw.comm*(qty/(Math.abs(raw.qty)||1));
+  const tstr=(date,time)=>(date!==curDay?'('+date.slice(5)+')':'')+time.slice(0,8);
+  const epoch=(date,time)=>Date.parse(date+'T'+time+'-05:00')/1000; // 美东 EST 固定 -05:00
+  const durText=(a,b)=>{
+    if(!a||!b)return '—';
+    const s=Math.abs(epoch(b.raw.date,b.raw.time)-epoch(a.raw.date,a.raw.time));
+    const h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=Math.round(s%60);
+    if(h>0)return h+'时'+m+'分';
+    if(m>0)return m+'分'+sec+'秒';
+    return sec+'秒';
+  };
+  const rowsHtml=lots.map(n=>{
+    // n.t 为配对的另一腿原始成交，t 为点击腿；按 qty 分摊佣金/已实现，避免一对多拆分重复
+    const legs=[{raw:t,qty:n.qty},{raw:n.t,qty:n.qty}];
+    const buy=legs.find(l=>l.raw.side==='BUY'),sell=legs.find(l=>l.raw.side==='SELL');
+    const comm=(buy?share(buy.raw,buy.qty):0)+(sell?share(sell.raw,sell.qty):0);
+    const closeLeg=legs.find(l=>!l.raw.isopen);
+    const realized=closeLeg?(closeLeg.raw.realized||0)*(closeLeg.qty/(Math.abs(closeLeg.raw.qty)||1)):0;
+    // 合约自身收盘价（账单「收盘价格」列）；同一合约两腿取有值的一腿
+    const cpx=legs.find(l=>l.raw.close_px!=null);
+    const close=cpx?cpx.raw.close_px:null;
+    const cell=l=>l?tstr(l.raw.date,l.raw.time)+' <span class="px-qty">/ '+fmt(l.raw.trade_px)+' ×'+fmt(l.qty,0)+'</span>':'<span class="sub">—</span>';
+    return '<tr><td class="l">'+t.symbol+'</td>'+
+      '<td class="l buy-t">'+cell(buy)+'</td>'+
+      '<td class="l sell-t">'+cell(sell)+'</td>'+
+      '<td>'+durText(buy,sell)+'</td>'+
+      '<td class="green">'+fmt(comm)+'</td>'+
+      '<td class="'+(realized>0?'red':realized<0?'green':'')+'">'+(realized?sign(realized):'—')+'</td>'+
+      '<td>'+(close!=null?fmt(close):'—')+'</td></tr>';
+  }).join('');
+  const hasClose=lots.some(n=>t.close_px!=null||n.t.close_px!=null);
+  const meta='点击：'+(t.side==='BUY'?'▲买':'▼卖')+(t.isopen?'开':'平')+' '+tstr(t.date,t.time)+
+    ' · '+lots.length+' 组配对 · 收盘价=合约自身收盘价'+(hasClose?'（账单）':'（该日账单无此字段）');
+  document.getElementById('pairMeta').textContent=meta;
+  document.querySelector('#pairTbl tbody').innerHTML=rowsHtml||'<tr><td colspan="7" class="l sub">无匹配配对（期初持仓 / 未平仓）</td></tr>';
+  panel.style.display='block';
+}
+document.getElementById('pairClose').onclick=()=>{stopPulse();renderChart();};
 // 点击任一买卖标记/明细：平仓→找对应开仓，开仓→找对应平仓；保持当前缩放不变
 function startPair(t){
   if(t.idx==null)return;
   const lots=(t.isopen?(t.exitLots||[]):(t.entryLots||[]));
   const nodes=lots.map(n=>({idx:n.idx,side:n.side,grp:n.grp,date:n.date,time:n.time,px:n.px,qty:n.qty}));
   pair={src:t,idx:t.idx,side:t.side,grp:t.grp,nodes,start:Date.now()};
-  // 点击买卖标记/明细点位均保持当前缩放与视野不变，仅显示配对虚线与脉冲
+  // 点击买卖标记/明细点位均保持当前缩放与视野不变，展示配对虚线与上方明细表
+  renderPairTable(t);
   if(pulseRAF)cancelAnimationFrame(pulseRAF);
   renderChart();
   const step=()=>{
@@ -538,6 +553,7 @@ function renderLog(){
 }
 
 function renderAll(){renderChart();renderTradeTable();renderHour();renderPos();}
-renderDayTabs();
+renderDaySel();
+renderSymTabs();
 renderAll();
 window.addEventListener('resize',()=>{if(document.getElementById('view-chart').style.display!=='none')renderChart();});
