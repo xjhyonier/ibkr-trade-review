@@ -10,7 +10,7 @@ header{display:flex;justify-content:space-between;align-items:flex-start;gap:20p
 h1{font-size:22px;margin:0 0 4px;font-weight:700;letter-spacing:-.3px}
 .sub{color:var(--muted);font-size:12px;line-height:1.6}
 .hdr-meta{text-align:right;color:var(--muted);font-size:11px;white-space:nowrap;line-height:1.7}
-.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:16px}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:16px 0 0}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;box-shadow:var(--shadow)}
 .kpi .l{color:var(--muted);font-size:11px;margin-bottom:6px}
 .kpi .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -48,11 +48,11 @@ canvas{display:block;width:100%;cursor:crosshair}
 .pair-h button{margin-left:auto}
 #pairTbl th{background:#e6eefc}
 #pairTbl td{background:#f0f5ff}
-#pairTbl tbody tr{transition:.12s}
-#pairTbl .buy-t{color:var(--up);font-weight:600}
-#pairTbl .sell-t{color:var(--down);font-weight:600}
-#pairTbl .px-qty{color:var(--ink);font-weight:400}
-#pairTbl .sub{color:var(--muted);font-size:11px}
+#pairTbl tbody tr,#tradeTbl tbody tr{transition:.12s}
+#pairTbl .buy-t,#tradeTbl .buy-t{color:var(--up);font-weight:600}
+#pairTbl .sell-t,#tradeTbl .sell-t{color:var(--down);font-weight:600}
+#pairTbl .px-qty,#tradeTbl .px-qty{color:var(--ink);font-weight:400}
+#pairTbl .sub,#tradeTbl .sub{color:var(--muted);font-size:11px}
 .grid{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
 table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
 th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}

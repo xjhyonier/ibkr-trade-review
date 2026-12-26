@@ -16,15 +16,6 @@
   <div class="hdr-meta" id="hdrMeta"></div>
 </header>
 
-<div class="kpis">
-  <div class="kpi"><div class="l">累计交易日</div><div class="v blue" id="k0"></div><div class="s" id="k0s"></div></div>
-  <div class="kpi"><div class="l">已对齐 / 总成交</div><div class="v blue" id="k1"></div><div class="s" id="k1s"></div></div>
-  <div class="kpi"><div class="l">开仓追高/追低</div><div class="v red" id="k2"></div><div class="s" id="k2s"></div></div>
-  <div class="kpi"><div class="l">开仓后 5 分钟方向正确率</div><div class="v" id="k3"></div><div class="s" id="k3s"></div></div>
-  <div class="kpi"><div class="l">尾盘 15:00-16:00 已实现</div><div class="v" id="k4"></div><div class="s" id="k4s"></div></div>
-  <div class="kpi"><div class="l">累计已实现 / 佣金</div><div class="v" id="k5"></div><div class="s" id="k5s"></div></div>
-</div>
-
 <div class="mainnav">
   <button class="nv on" data-view="chart">K线买卖点复盘</button>
   <button class="nv" data-view="stats">全局择时统计</button>
@@ -63,7 +54,7 @@
   <div class="card">
     <div class="card-h"><h2>当日成交明细（点击定位到K线）</h2><span class="sub" id="dayTradeCnt" style="margin:0"></span></div>
     <div class="scroll"><table id="tradeTbl"><thead><tr>
-      <th class="l">时间</th><th class="l">合约</th><th>方向</th><th>期权价</th><th>标的位</th><th>佣金</th><th>已实现</th><th>+5分</th>
+      <th class="l">合约名称</th><th class="l">买入 时间/价格+数量</th><th class="l">卖出 时间/价格+数量</th><th>持有时长</th><th>佣金</th><th>已实现收益</th><th>收盘价格</th>
     </tr></thead><tbody></tbody></table></div>
   </div>
   <div>
@@ -71,11 +62,16 @@
       <div class="card-h"><h2>按小时：已实现盈亏</h2><span class="sub" id="hourSub" style="margin:0"></span></div>
       <div style="padding:10px 16px"><canvas id="hourCv" height="230"></canvas></div>
     </div>
-    <div class="card">
-      <div class="card-h"><h2>平仓位置 × 已实现盈亏</h2></div>
-      <div style="padding:10px 16px"><canvas id="posCv" height="200"></canvas></div>
-    </div>
   </div>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><div class="l">累计交易日</div><div class="v blue" id="k0"></div><div class="s" id="k0s"></div></div>
+  <div class="kpi"><div class="l">已对齐 / 总成交</div><div class="v blue" id="k1"></div><div class="s" id="k1s"></div></div>
+  <div class="kpi"><div class="l">开仓追高/追低</div><div class="v red" id="k2"></div><div class="s" id="k2s"></div></div>
+  <div class="kpi"><div class="l">开仓后 5 分钟方向正确率</div><div class="v" id="k3"></div><div class="s" id="k3s"></div></div>
+  <div class="kpi"><div class="l">尾盘 15:00-16:00 已实现</div><div class="v" id="k4"></div><div class="s" id="k4s"></div></div>
+  <div class="kpi"><div class="l">累计已实现 / 佣金</div><div class="v" id="k5"></div><div class="s" id="k5s"></div></div>
 </div>
 </section>
 

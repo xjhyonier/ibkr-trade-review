@@ -352,41 +352,47 @@ window.addEventListener('mouseup',e=>{
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.15:0.87);},{passive:false});
 
 function stopPulse(){pair=null;if(pulseRAF){cancelAnimationFrame(pulseRAF);pulseRAF=null;}renderPairTable(null);}
+// 配对行公共计算：t 为点击腿、n.t 为另一腿，按 qty 分摊佣金/已实现，供上方配对表与当日明细表共用
+const pairEpoch=(date,time)=>Date.parse(date+'T'+time+'-05:00')/1000; // 美东 EST 固定 -05:00
+const pairDurText=(a,b)=>{
+  if(!a||!b)return '—';
+  const s=Math.abs(pairEpoch(b.raw.date,b.raw.time)-pairEpoch(a.raw.date,a.raw.time));
+  const h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=Math.round(s%60);
+  if(h>0)return h+'时'+m+'分';
+  if(m>0)return m+'分'+sec+'秒';
+  return sec+'秒';
+};
+function pairRowOf(t,n){
+  const share=(raw,qty)=>raw.comm*(qty/(Math.abs(raw.qty)||1));
+  const tstr=(date,time)=>(date!==curDay?'('+date.slice(5)+')':'')+time.slice(0,8);
+  const legs=[{raw:t,qty:n.qty},{raw:n.t,qty:n.qty}];
+  const buy=legs.find(l=>l.raw.side==='BUY'),sell=legs.find(l=>l.raw.side==='SELL');
+  const comm=(buy?share(buy.raw,buy.qty):0)+(sell?share(sell.raw,sell.qty):0);
+  const closeLeg=legs.find(l=>!l.raw.isopen);
+  const realized=closeLeg?(closeLeg.raw.realized||0)*(closeLeg.qty/(Math.abs(closeLeg.raw.qty)||1)):0;
+  // 合约自身收盘价（账单「收盘价格」列）；同一合约两腿取有值的一腿
+  const cpx=legs.find(l=>l.raw.close_px!=null);
+  const close=cpx?cpx.raw.close_px:null;
+  const cell=l=>l?tstr(l.raw.date,l.raw.time)+' <span class="px-qty">/ '+fmt(l.raw.trade_px)+' ×'+fmt(l.qty,0)+'</span>':'<span class="sub">—</span>';
+  const cells='<td class="l">'+t.symbol+'</td>'+
+    '<td class="l buy-t">'+cell(buy)+'</td>'+
+    '<td class="l sell-t">'+cell(sell)+'</td>'+
+    '<td>'+pairDurText(buy,sell)+'</td>'+
+    '<td class="green">'+fmt(comm)+'</td>'+
+    '<td class="'+(realized>0?'red':realized<0?'green':'')+'">'+(realized?sign(realized):'—')+'</td>'+
+    '<td>'+(close!=null?fmt(close):'—')+'</td>';
+  // 当日有 idx 的一腿用于点击定位到 K 线
+  const anchor=legs.find(l=>l.raw.date===curDay&&l.raw.idx!=null);
+  const key=[t.symbol,buy?buy.raw.date+' '+buy.raw.time:'',sell?sell.raw.date+' '+sell.raw.time:'',n.qty].join('|');
+  return {cells,buy,sell,anchor:anchor?anchor.raw:null,key,sortKey:buy?buy.raw.date+' '+buy.raw.time:''};
+}
 // 点击买卖标记/明细：在图上方表格展示该笔配对的买入/卖出、佣金、已实现收益与当日收盘价
 function renderPairTable(t){
   const panel=document.getElementById('pairPanel');
   if(!t){panel.style.display='none';return;}
   const lots=(t.isopen?(t.exitLots||[]):(t.entryLots||[]));
-  const share=(raw,qty)=>raw.comm*(qty/(Math.abs(raw.qty)||1));
   const tstr=(date,time)=>(date!==curDay?'('+date.slice(5)+')':'')+time.slice(0,8);
-  const epoch=(date,time)=>Date.parse(date+'T'+time+'-05:00')/1000; // 美东 EST 固定 -05:00
-  const durText=(a,b)=>{
-    if(!a||!b)return '—';
-    const s=Math.abs(epoch(b.raw.date,b.raw.time)-epoch(a.raw.date,a.raw.time));
-    const h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=Math.round(s%60);
-    if(h>0)return h+'时'+m+'分';
-    if(m>0)return m+'分'+sec+'秒';
-    return sec+'秒';
-  };
-  const rowsHtml=lots.map(n=>{
-    // n.t 为配对的另一腿原始成交，t 为点击腿；按 qty 分摊佣金/已实现，避免一对多拆分重复
-    const legs=[{raw:t,qty:n.qty},{raw:n.t,qty:n.qty}];
-    const buy=legs.find(l=>l.raw.side==='BUY'),sell=legs.find(l=>l.raw.side==='SELL');
-    const comm=(buy?share(buy.raw,buy.qty):0)+(sell?share(sell.raw,sell.qty):0);
-    const closeLeg=legs.find(l=>!l.raw.isopen);
-    const realized=closeLeg?(closeLeg.raw.realized||0)*(closeLeg.qty/(Math.abs(closeLeg.raw.qty)||1)):0;
-    // 合约自身收盘价（账单「收盘价格」列）；同一合约两腿取有值的一腿
-    const cpx=legs.find(l=>l.raw.close_px!=null);
-    const close=cpx?cpx.raw.close_px:null;
-    const cell=l=>l?tstr(l.raw.date,l.raw.time)+' <span class="px-qty">/ '+fmt(l.raw.trade_px)+' ×'+fmt(l.qty,0)+'</span>':'<span class="sub">—</span>';
-    return '<tr><td class="l">'+t.symbol+'</td>'+
-      '<td class="l buy-t">'+cell(buy)+'</td>'+
-      '<td class="l sell-t">'+cell(sell)+'</td>'+
-      '<td>'+durText(buy,sell)+'</td>'+
-      '<td class="green">'+fmt(comm)+'</td>'+
-      '<td class="'+(realized>0?'red':realized<0?'green':'')+'">'+(realized?sign(realized):'—')+'</td>'+
-      '<td>'+(close!=null?fmt(close):'—')+'</td></tr>';
-  }).join('');
+  const rowsHtml=lots.map(n=>'<tr>'+pairRowOf(t,n).cells+'</tr>').join('');
   const hasClose=lots.some(n=>t.close_px!=null||n.t.close_px!=null);
   const meta='点击：'+(t.side==='BUY'?'▲买':'▼卖')+(t.isopen?'开':'平')+' '+tstr(t.date,t.time)+
     ' · '+lots.length+' 组配对 · 收盘价=合约自身收盘价'+(hasClose?'（账单）':'（该日账单无此字段）');
@@ -416,21 +422,29 @@ function startPair(t){
 
 function renderTradeTable(){
   const ts=dayTrades(curDay);
-  document.getElementById('dayTradeCnt').textContent=ts.length+' 笔';
   const tb=document.querySelector('#tradeTbl tbody');tb.innerHTML='';
-  ts.slice().sort((a,b)=>a.time.localeCompare(b.time)).forEach(t=>{
+  // 收集当日涉及的所有 FIFO 配对行（开仓腿与平仓腿都会生成同一配对，按 key 去重）
+  const seen=new Set(), rows=[];
+  ts.forEach(t=>{
+    const lots=t.isopen?(t.exitLots||[]):(t.entryLots||[]);
+    lots.forEach(n=>{
+      const r=pairRowOf(t,n);
+      if(seen.has(r.key))return;
+      seen.add(r.key);rows.push(r);
+    });
+  });
+  rows.sort((a,b)=>a.sortKey.localeCompare(b.sortKey));
+  document.getElementById('dayTradeCnt').textContent=rows.length+' 组配对（'+ts.length+' 笔成交）';
+  if(!rows.length){tb.innerHTML='<tr><td colspan="7" class="l sub">当日无配对成交</td></tr>';return;}
+  rows.forEach(r=>{
     const tr=document.createElement('tr');
-    if(t.idx!=null){tr.style.cursor='pointer';tr.onclick=()=>{
+    tr.innerHTML=r.cells;
+    if(r.anchor){tr.style.cursor='pointer';tr.onclick=()=>{
       document.querySelectorAll('#tradeTbl tbody tr.sel').forEach(x=>x.classList.remove('sel'));
       tr.classList.add('sel');
-      startPair(t);
+      startPair(r.anchor);
       document.getElementById('cv').scrollIntoView({behavior:'smooth',block:'center'});
     };}
-    tr.innerHTML='<td class="l">'+t.time.slice(0,8)+'</td><td class="l">'+t.symbol+'</td>'+
-      '<td class="'+(t.side==='BUY'?'red':'green')+'">'+(t.side==='BUY'?'▲买':'▼卖')+' <span class="tag '+(t.isopen?'open':'close')+'">'+(t.isopen?'开':'平')+'</span></td>'+
-      '<td>'+fmt(t.trade_px)+'</td><td>'+(t.pos!=null?Math.round(t.pos*100)+'%':'—')+'</td><td class="green">'+fmt(t.comm)+'</td>'+
-      '<td class="'+(t.realized>0?'red':t.realized<0?'green':'')+'">'+(t.realized?sign(t.realized):'—')+'</td>'+
-      '<td class="'+(t.fwd&&t.fwd['5']==null?'':(t.fwd&&t.fwd['5']*t.exp>0?'red':'green'))+'">'+(t.fwd&&t.fwd['5']!=null?sign(t.fwd['5'])+'bp':'—')+'</td>';
     tb.appendChild(tr);
   });
 }
@@ -464,21 +478,6 @@ function renderHour(){ // 按当前选中日期（及标的）统计每小时已
   // 柱状图统一从底部 0 基线向上绘制，红=盈利、绿=亏损，绿柱也位于 y 轴上方
   renderBarChart('hourCv', h.map(x=>hr[x]), h.map(x=>x+'时'), h.map(x=>hr[x]>=0?UP:DOWN), false);
 }
-function renderPos(){
-  const order=['0-20% 低位','20-40%','40-60% 中位','60-80%','80-100% 高位'];
-  const data=order.map(k=>S.pos_pnl&&S.pos_pnl[k]?S.pos_pnl[k][1]:0);
-  const cv=document.getElementById('posCv'),ctx=cv.getContext('2d'),W=cv.parentElement.clientWidth,H=200,dpr=devicePixelRatio||1;
-  cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
-  const max=Math.max(1,...data.map(Math.abs)),padL=92,padB=8,padT=8,cw=W-padL-70,ch=H-padT-padB,y0=padT+ch/2;
-  ctx.strokeStyle=GRID;ctx.beginPath();ctx.moveTo(padL,y0);ctx.lineTo(W-60,y0);ctx.stroke();
-  ctx.font='11px sans-serif';
-  data.forEach((v,i)=>{const rowH=ch/5,y=padT+i*rowH+rowH/2,bw=Math.abs(v)/max*(cw/2);
-    ctx.fillStyle=MUTED;ctx.textAlign='right';ctx.fillText(order[i],padL-8,y+4);
-    ctx.fillStyle=v>=0?UP:DOWN;ctx.fillRect(padL,v>=0?y-rowH*0.34:y+rowH*0.02,bw,rowH*0.32);
-    ctx.fillStyle=INK;ctx.textAlign='left';ctx.fillText(sign(v)+' ('+(S.pos_pnl&&S.pos_pnl[order[i]]?S.pos_pnl[order[i]][0]:0)+'笔)',padL+bw+6,y+4);
-  });
-}
-
 function renderStats(){
   const ns=[1,5,15,30], wr=ns.map(n=>S.fwd&&S.fwd[n]?S.fwd[n].win_rate:0);
   renderBarChart('fwdCv', wr, ns.map(n=>n+'分钟'), wr.map(v=>v>=50?UP:DOWN), false, 100);
@@ -552,7 +551,7 @@ function renderLog(){
   });
 }
 
-function renderAll(){renderChart();renderTradeTable();renderHour();renderPos();}
+function renderAll(){renderChart();renderTradeTable();renderHour();}
 renderDaySel();
 renderSymTabs();
 renderAll();
