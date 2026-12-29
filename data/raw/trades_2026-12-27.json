@@ -1,0 +1,22 @@
+[
+  {
+    "symbol": "XSP 28DEC26 738 P",
+    "datetime": "2026-12-27, 20:20:12",
+    "qty": -1.0,
+    "trade_px": 0.83,
+    "comm": -0.72,
+    "realized": 29.57,
+    "code": "C;LI",
+    "close_px": 0.0
+  },
+  {
+    "symbol": "XSP 28DEC26 738 P",
+    "datetime": "2026-12-27, 20:50:43",
+    "qty": 1.0,
+    "trade_px": 1.11,
+    "comm": -0.72,
+    "realized": 0.0,
+    "code": "O",
+    "close_px": 0.0
+  }
+]

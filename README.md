@@ -47,11 +47,13 @@ ibkr-trade-review/
 ├── data/
 │   ├── bundle.js                      前端数据文件（window.IBKR_DATA=...）
 │   ├── master.json                    全量主数据（bars / trades / uncovered / summary / ingest_log）
+│   ├── statements/                    用户上传的全部 IBKR 原始账单/成交文件备份（含清单 README）
 │   └── raw/                           每日原始档案（可从这里完整重建）
-│       ├── bars_<标的>_<日期>.json      390 根 1 分 OHLC（[ts, O, H, L, C]）
+│       ├── bars_<标的>_<日期>.json      390 根 1 分 OHLC（[O, H, L, C]）
 │       └── trades_<日期>.json          当日成交（美东时间）
 └── scripts/
     ├── ingest.py                      核心：每日增量构建（幂等，可重复运行）
+    ├── backfill_close_px.py           从账单「收盘价格」列回填合约 close_px（幂等）
     ├── migrate.py                     一次性迁移脚本（初始导入用）
     └── extract_spx.py                 从 WebFetch 返回提取 ^GSPC 指数 1 分 K
 ```
@@ -130,6 +132,7 @@ ibkr-trade-review/
 | 2026-12-26 | 工作区 | **布局调整**：顶部 6 个 KPI 指标块 `.kpis` 移至「当日成交明细」下方（`.grid` 之后，仍属 K线复盘视图）；删除「平仓位置 × 已实现盈亏」图（`#posCv` 及 `renderPos()`），右侧仅留「按小时：已实现盈亏」 |
 | 2026-12-28 | 工作区 | **回填历史交易合约收盘价**：新增 `scripts/backfill_close_px.py`，从 `U13982208_20261201_20261223 (1).htm` 交易表「收盘价格」列按 `(symbol, datetime, qty, trade_px, comm)` 精确匹配回填 12-13~12-23 共 608 笔 `close_px`（幂等、仅补缺不覆盖）；连同此前 12-23 夜盘 2 笔与 12-24 的 43 笔，全量 653 笔成交均含合约自身收盘价，配对表格与当日明细「收盘价格」列不再出现「—」 |
 | 2026-12-29 | 工作区 | **图上标注当日标的开盘价 / 收盘价**：`renderChart` 取首根 K 线开盘 `bars[0][0]` 与末根收盘 `bars[bars.length-1][3]`（半日市自动取 13:00 末根），画蓝色/橙色横向虚线参考线并贴右侧标签「开 xxxx / 收 xxxx」，两价接近时自动上下错开避免重叠；右键图例同步新增说明 |
+| 2026-12-29 | 工作区 | **追加 12-28 数据 + 备份全部原始账单**：导入 `U13982208_20261228.htm`（12-27 夜盘 2 笔 + 12-28 常规盘 26 笔，均含合约收盘价），拉取 `^GSPC`/`SPY` 12-28 各 390 根 1 分 K（日线开 7395.00 校验一致），全量 13 天 / 681 笔 / 578 对齐；新增 `data/statements/` 归档用户上传的全部 7 份 IBKR 原始文件（PDF/HTM/CSV）与清单 README，便于从原始档案完整重建 |
 
 ---
 
