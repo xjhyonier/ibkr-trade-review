@@ -2,6 +2,7 @@
 const D = window.IBKR_DATA;
 if(!D){document.body.innerHTML='<p style="padding:40px">数据未加载，请确认 data/bundle.js 存在。</p>';}
 const UP='#e0453a', DOWN='#12924a', BLUE='#2563eb', GRID='#eceff3', INK='#1f2329', MUTED='#6b7280';
+const OPEN_C='#2563eb', CLOSE_C='#d97706'; // 当日标的开盘/收盘参考线颜色
 const fmt=(x,n=2)=> (x==null||x===''? '—':Number(x).toFixed(n));
 // K线分钟索引：0 = 09:30 EST，390 = 16:00 EST
 const minToHHMM=idx=>{const t=9*60+30+idx;return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
@@ -194,6 +195,31 @@ function renderChart(){
     const top=Y(Math.max(o,c)),bot=Y(Math.min(o,c));
     ctx.fillRect(x-bw/2,top,bw,Math.max(1,bot-top));
   }
+  // 当日标的开盘价 / 收盘价：首根 K 线开盘、末根 K 线收盘（半日市取末根 13:00）
+  const openPx=bars[0][0], closePx=bars[bars.length-1][3];
+  const refLines=[{v:openPx,color:OPEN_C},{v:closePx,color:CLOSE_C}];
+  ctx.save();
+  ctx.beginPath();ctx.rect(padL,padT,cw,ch);ctx.clip();
+  refLines.forEach(r=>{
+    const y=Y(r.v);
+    if(y<padT-1||y>padT+ch+1)return;
+    ctx.strokeStyle=r.color;ctx.globalAlpha=0.75;ctx.lineWidth=1;ctx.setLineDash([5,4]);
+    ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W-padR,y);ctx.stroke();
+  });
+  ctx.setLineDash([]);ctx.restore();
+  // 标签贴右侧绘图区内，两线价格接近时上下错开避免重叠
+  let oY=Y(openPx),cY=Y(closePx);
+  if(Math.abs(oY-cY)<18){const mid=(oY+cY)/2;oY=mid-9;cY=mid+9;}
+  [{v:openPx,tag:'开',color:OPEN_C,y:oY},{v:closePx,tag:'收',color:CLOSE_C,y:cY}].forEach(r=>{
+    if(r.y<padT+7||r.y>padT+ch-7)return;
+    const txt=r.tag+' '+fmt(r.v);
+    ctx.font='bold 10px sans-serif';
+    const tw=ctx.measureText(txt).width,lw=tw+10,lh=15;
+    const bx=W-padR-lw-2,by=r.y-lh/2;
+    ctx.fillStyle='#fff';ctx.strokeStyle=r.color;ctx.lineWidth=1;
+    ctx.fillRect(bx,by,lw,lh);ctx.strokeRect(bx,by,lw,lh);
+    ctx.fillStyle=r.color;ctx.textAlign='left';ctx.fillText(txt,bx+5,by+11);
+  });
   if(hoverIdx>=lo&&hoverIdx<hi&&hoverIdx<bars.length){
     const x=X(hoverIdx);ctx.strokeStyle='rgba(37,99,235,.5)';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(x,padT);ctx.lineTo(x,padT+ch);ctx.stroke();ctx.setLineDash([]);
   }
