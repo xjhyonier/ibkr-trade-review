@@ -1,0 +1,55 @@
+/* TradingView 期权组合公式 tab（来自 TradingView.html）：所有规则限定在 #view-tv 内，避免污染全站 */
+#view-tv{
+  --tv-bg:#eef1f4; --tv-panel:#fff; --tv-ink:#16202b; --tv-muted:#5d6b79; --tv-line:#d3dae1;
+  --tv-accent:#1f4fb8; --tv-accent-ink:#fff; --tv-buy:#0f7a55; --tv-sell:#b8352a; --tv-warn:#8a5a00; --tv-fill:#dfe7f7;
+  --tv-sans:"IBM Plex Sans","PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --tv-mono:"IBM Plex Mono","SF Mono",Menlo,Consolas,monospace;
+  color:var(--tv-ink); font:15px/1.55 var(--tv-sans);
+}
+#view-tv .tv-main{max-width:1080px;margin:0 auto;display:grid;gap:16px}
+#view-tv h1{font-size:22px;font-weight:600;margin:0;letter-spacing:0;text-wrap:balance}
+#view-tv .tv-head p{margin:4px 0 0;color:var(--tv-muted);max-width:65ch;font-size:15px}
+#view-tv h2{font-size:13px;font-weight:600;letter-spacing:.04em;color:var(--tv-muted);margin:0 0 10px}
+#view-tv .panel{background:var(--tv-panel);border:1px solid var(--tv-line);border-radius:10px;padding:16px;margin:0;box-shadow:none}
+#view-tv :focus-visible{outline:2px solid var(--tv-accent);outline-offset:2px}
+#view-tv [hidden]{display:none!important}
+#view-tv .cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;align-items:start}
+@media (max-width:760px){#view-tv .cols{grid-template-columns:minmax(0,1fr)}}
+#view-tv .stack{display:grid;gap:16px;min-width:0}
+#view-tv .field{display:grid;gap:6px;margin-bottom:14px}
+#view-tv .field:last-child{margin-bottom:0}
+#view-tv .field>span,#view-tv .field>label.t{font-size:13px;color:var(--tv-muted)}
+#view-tv input[type=text],#view-tv input[type=number],#view-tv input[type=date]{width:100%;font:15px var(--tv-mono);color:var(--tv-ink);background:var(--tv-bg);border:1px solid var(--tv-line);border-radius:7px;padding:8px 10px}
+#view-tv .seg{display:flex;flex-wrap:wrap;gap:6px}
+#view-tv .seg label{position:relative;cursor:pointer;border:1px solid var(--tv-line);border-radius:7px;padding:6px 11px;background:var(--tv-bg);font-size:14px;user-select:none;color:var(--tv-ink)}
+#view-tv .seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+#view-tv .seg label:has(input:checked){background:var(--tv-accent);border-color:var(--tv-accent);color:var(--tv-accent-ink);font-weight:500}
+#view-tv .seg label:has(input:focus-visible){outline:2px solid var(--tv-accent);outline-offset:2px}
+#view-tv .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#view-tv .row .field{margin:0}
+#view-tv .btn{font:14px var(--tv-sans);cursor:pointer;color:var(--tv-ink);background:var(--tv-bg);border:1px solid var(--tv-line);border-radius:7px;padding:7px 11px}
+#view-tv .btn.primary{background:var(--tv-accent);border-color:var(--tv-accent);color:var(--tv-accent-ink);font-weight:500}
+#view-tv .inline{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#view-tv .inline input[type=date]{width:auto;flex:1 1 150px}
+#view-tv .hint{font-size:12.5px;color:var(--tv-muted);margin:0}
+#view-tv .formula{font:500 14.5px/1.6 var(--tv-mono);background:var(--tv-bg);border:1px solid var(--tv-line);border-radius:7px;padding:10px 12px;overflow-wrap:anywhere;user-select:all;min-height:44px}
+#view-tv .formula.alt{font-weight:400;font-size:13.5px}
+#view-tv .out-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+#view-tv .out-head strong{font-size:15px;font-weight:600}
+#view-tv .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+#view-tv .actions a{color:var(--tv-accent);font-size:14px}
+#view-tv .msg{color:var(--tv-warn);font-size:13.5px;margin:8px 0 0}
+#view-tv table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:normal}
+#view-tv th,#view-tv td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--tv-line);white-space:normal;position:static;background:transparent}
+#view-tv th{font-weight:500;color:var(--tv-muted);font-size:12.5px}
+#view-tv td.sym{font-family:var(--tv-mono);font-size:13px;overflow-wrap:anywhere}
+#view-tv td.n{font-variant-numeric:tabular-nums}
+#view-tv .pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12.5px;font-weight:600;border:1px solid currentColor}
+#view-tv .pill.buy{color:var(--tv-buy)}
+#view-tv .pill.sell{color:var(--tv-sell)}
+#view-tv .tablewrap{overflow-x:auto}
+#view-tv svg{display:block;width:100%;height:auto}
+#view-tv .note{margin:10px 0 0;padding:0;font-size:14px;max-width:65ch;line-height:1.55;color:var(--tv-ink);background:none;border:none}
+#view-tv .note b{color:var(--tv-ink)}
+#view-tv ul.tips{margin:0;padding-left:18px;font-size:13.5px;color:var(--tv-muted);max-width:70ch}
+#view-tv ul.tips li{margin-bottom:4px}
