@@ -1,0 +1,142 @@
+[
+  {
+    "symbol": "SPXW 29DEC26 7380 P",
+    "datetime": "2026-12-29, 10:56:17",
+    "qty": 1.0,
+    "trade_px": 2.95,
+    "comm": -1.61,
+    "realized": 0.0,
+    "code": "O",
+    "close_px": 0.0
+  },
+  {
+    "symbol": "SPXW 29DEC26 7380 P",
+    "datetime": "2026-12-29, 11:02:54",
+    "qty": -1.0,
+    "trade_px": 2.15,
+    "comm": -1.61,
+    "realized": -83.21,
+    "code": "C;LI",
+    "close_px": 0.0
+  },
+  {
+    "symbol": "XSP 29DEC26 739 C",
+    "datetime": "2026-12-29, 15:23:52",
+    "qty": 1.0,
+    "trade_px": 0.56,
+    "comm": -0.72,
+    "realized": 0.0,
+    "code": "O",
+    "close_px": 0.34
+  },
+  {
+    "symbol": "XSP 29DEC26 739 C",
+    "datetime": "2026-12-29, 16:20:00",
+    "qty": -1.0,
+    "trade_px": 0.0,
+    "comm": 0.0,
+    "realized": -22.72,
+    "code": "C;Ex",
+    "close_px": 0.34
+  },
+  {
+    "symbol": "XSP 29DEC26 741 C",
+    "datetime": "2026-12-29, 11:47:07",
+    "qty": 2.0,
+    "trade_px": 0.28,
+    "comm": -0.73,
+    "realized": 0.0,
+    "code": "O;P",
+    "close_px": 0.0
+  },
+  {
+    "symbol": "XSP 29DEC26 741 C",
+    "datetime": "2026-12-29, 11:49:58",
+    "qty": 1.0,
+    "trade_px": 0.23,
+    "comm": -0.72,
+    "realized": 0.0,
+    "code": "O",
+    "close_px": 0.0
+  },
+  {
+    "symbol": "XSP 29DEC26 741 C",
+    "datetime": "2026-12-29, 16:20:00",
+    "qty": -3.0,
+    "trade_px": 0.0,
+    "comm": 0.0,
+    "realized": -80.45,
+    "code": "C;Ep",
+    "close_px": 0.0
+  },
+  {
+    "symbol": "XSP 29DEC26 742 C",
+    "datetime": "2026-12-29, 09:43:48",
+    "qty": 1.0,
+    "trade_px": 0.84,
+    "comm": -0.72,
+    "realized": 0.0,
+    "code": "O",
+    "close_px": 0.0
+  },
+  {
+    "symbol": "XSP 29DEC26 742 C",
+    "datetime": "2026-12-29, 10:20:54",
+    "qty": -1.0,
+    "trade_px": 0.25,
+    "comm": -0.72,
+    "realized": -60.43,
+    "code": "C;LI",
+    "close_px": 0.0
+  },
+  {
+    "symbol": "XSP 29DEC26 748 C",
+    "datetime": "2026-12-29, 10:21:02",
+    "qty": -1.0,
+    "trade_px": 0.02,
+    "comm": -0.72,
+    "realized": -16.43,
+    "code": "C;LI",
+    "close_px": 0.0
+  },
+  {
+    "symbol": "XSP 29DEC26 738 P",
+    "datetime": "2026-12-29, 13:58:22",
+    "qty": 1.0,
+    "trade_px": 0.27,
+    "comm": -0.72,
+    "realized": 0.0,
+    "code": "O",
+    "close_px": 0.0
+  },
+  {
+    "symbol": "XSP 29DEC26 738 P",
+    "datetime": "2026-12-29, 16:20:00",
+    "qty": -1.0,
+    "trade_px": 0.0,
+    "comm": 0.0,
+    "realized": -27.72,
+    "code": "C;Ep",
+    "close_px": 0.0
+  },
+  {
+    "symbol": "XSP 29DEC26 740 P",
+    "datetime": "2026-12-29, 10:22:02",
+    "qty": 1.0,
+    "trade_px": 0.92,
+    "comm": -0.72,
+    "realized": 0.0,
+    "code": "O",
+    "close_px": 0.66
+  },
+  {
+    "symbol": "XSP 29DEC26 740 P",
+    "datetime": "2026-12-29, 11:49:31",
+    "qty": -1.0,
+    "trade_px": 0.62,
+    "comm": -0.72,
+    "realized": -31.43,
+    "code": "C;LI",
+    "close_px": 0.66
+  }
+]
