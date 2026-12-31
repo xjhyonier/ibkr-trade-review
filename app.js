@@ -476,7 +476,11 @@ function renderTradeTable(){
 }
 
 function renderBarChart(cvId, vals, labels, colors, y0Line, maxAbs){
-  const cv=document.getElementById(cvId),ctx=cv.getContext('2d'),W=cv.parentElement.clientWidth,H=parseInt(cv.getAttribute('height'))||220,dpr=devicePixelRatio||1;
+  const cv=document.getElementById(cvId),ctx=cv.getContext('2d'),W=cv.parentElement.clientWidth,dpr=devicePixelRatio||1;
+  // 逻辑高度只从 HTML 初始 height 读取一次并冻结：cv.height=H*dpr 会覆写 height 属性，
+  // 若每帧再读 getAttribute('height')，在 dpr>1 的屏幕上高度会按 dpr 逐次放大
+  let H=Number(cv.dataset.cssH);
+  if(!H){H=parseInt(cv.getAttribute('height'),10)||220;cv.dataset.cssH=String(H);}
   cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
   const padL=54,padB=26,padT=10,cw=W-padL-14,ch=H-padT-padB,y0=padT+ch/2;
   const max=maxAbs||Math.max(1,...vals.map(Math.abs));

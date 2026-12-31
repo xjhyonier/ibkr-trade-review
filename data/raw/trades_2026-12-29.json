@@ -138,5 +138,15 @@
     "realized": -31.43,
     "code": "C;LI",
     "close_px": 0.66
+  },
+  {
+    "symbol": "XSP 30DEC26 741 C",
+    "datetime": "2026-12-29, 20:16:58",
+    "qty": 1.0,
+    "trade_px": 1.06,
+    "comm": -0.72,
+    "realized": 0.0,
+    "code": "O",
+    "close_px": 0.0
   }
 ]
